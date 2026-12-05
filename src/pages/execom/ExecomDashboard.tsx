@@ -43,6 +43,7 @@ import {
   Send,
   ChevronDown,
   MessageCircle,
+  FileText,
 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import { Card, CardContent } from "@/components/ui/card";
@@ -80,6 +81,7 @@ import { EventAttendeesModal } from "@/components/events/EventAttendeesModal";
 import { resendRegistrationTicket, sendParticipantCertificate } from "@/lib/emailService";
 import { generateTicketPdf } from "@/lib/passGenerator";
 import { generateAttendeeCertificate, generateAllCertificatesZip } from "@/lib/certificateGenerator";
+import { DutyLeaveGeneratorPanel } from "@/components/execom/DutyLeaveGeneratorPanel";
 import QRCode from "qrcode";
 import type {
   EventItem,
@@ -97,6 +99,7 @@ export type ExecomDashboardTab =
   | "events"
   | "scanner"
   | "participants"
+  | "dutyleave"
   | "calendar"
   | "team"
   | "announcements";
@@ -151,12 +154,13 @@ export const ExecomDashboard: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Active Tab: "events" | "scanner" | "participants" | "calendar" | "team" | "announcements"
+  // Active Tab: "events" | "scanner" | "participants" | "dutyleave" | "calendar" | "team" | "announcements"
   const urlTab = searchParams.get("tab") as ExecomDashboardTab | null;
   const validTabs: ExecomDashboardTab[] = [
     "events",
     "scanner",
     "participants",
+    "dutyleave",
     "calendar",
     "team",
     "announcements",
@@ -360,6 +364,7 @@ export const ExecomDashboard: React.FC = () => {
   // Dedicated Participants Tab State
   // --------------------------------------------------------------------------
   const [selectedParticipantEventId, setSelectedParticipantEventId] = useState<string>("");
+  const [selectedDutyLeaveEventId, setSelectedDutyLeaveEventId] = useState<string>("");
   const [participantRegistrations, setParticipantRegistrations] = useState<EventRegistration[]>([]);
   const [loadingParticipants, setLoadingParticipants] = useState(false);
   const [participantSearch, setParticipantSearch] = useState("");
@@ -1041,9 +1046,11 @@ export const ExecomDashboard: React.FC = () => {
         if (userEvent) {
           setSelectedScanEventId((prev) => prev || userEvent.id);
           setSelectedParticipantEventId((prev) => prev || userEvent.id);
+          setSelectedDutyLeaveEventId((prev) => prev || userEvent.id);
         } else {
           setSelectedScanEventId((prev) => prev || "");
           setSelectedParticipantEventId((prev) => prev || "");
+          setSelectedDutyLeaveEventId((prev) => prev || "");
         }
       }
     } catch (err) {
@@ -1402,6 +1409,7 @@ export const ExecomDashboard: React.FC = () => {
                 {activeTab === "events" && <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />}
                 {activeTab === "scanner" && <QrCode className="w-4 h-4 text-emerald-600 shrink-0" />}
                 {activeTab === "participants" && <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />}
+                {activeTab === "dutyleave" && <FileText className="w-4 h-4 text-emerald-600 shrink-0" />}
                 {activeTab === "calendar" && <CalendarDays className="w-4 h-4 text-emerald-600 shrink-0" />}
                 {activeTab === "team" && <Users className="w-4 h-4 text-emerald-600 shrink-0" />}
                 {activeTab === "announcements" && <Megaphone className="w-4 h-4 text-emerald-600 shrink-0" />}
@@ -1409,6 +1417,7 @@ export const ExecomDashboard: React.FC = () => {
                   {activeTab === "events" && "Events & Workshops"}
                   {activeTab === "scanner" && "Event QR Scanner"}
                   {activeTab === "participants" && "Participants List"}
+                  {activeTab === "dutyleave" && "Duty Leave Generator"}
                   {activeTab === "calendar" && "Activity Calendar"}
                   {activeTab === "team" && "ExeCom Team Directory"}
                   {activeTab === "announcements" && "Broadcast Announcements"}
@@ -1475,6 +1484,18 @@ export const ExecomDashboard: React.FC = () => {
                     <div className="flex items-center gap-2.5">
                       <UserCheck className="w-4 h-4 text-slate-500" />
                       <span>Participants List</span>
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => { setActiveTab("dutyleave"); setMobileTabDropdownOpen(false); }}
+                    className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
+                      activeTab === "dutyleave" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <FileText className="w-4 h-4 text-slate-500" />
+                      <span>Duty Leave</span>
                     </div>
                   </button>
 
@@ -1565,6 +1586,18 @@ export const ExecomDashboard: React.FC = () => {
             >
               <UserCheck className="w-3.5 h-3.5" />
               <span>Participants List</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab("dutyleave")}
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${
+                activeTab === "dutyleave"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Duty Leave</span>
             </button>
 
             <button
@@ -1962,14 +1995,14 @@ export const ExecomDashboard: React.FC = () => {
 
                         <div className="space-y-1 pt-1 text-[11px] text-slate-500 font-medium">
                           {evt.start_date && (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                               <span>{formatDate(evt.start_date)}</span>
                             </div>
                           )}
 
                           {evt.venue && (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                               <span className="truncate">{evt.venue}</span>
                             </div>
@@ -1986,7 +2019,7 @@ export const ExecomDashboard: React.FC = () => {
                     </div>
 
                     {/* Bottom Action Footer */}
-                    <div className="p-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div className="p-3 bg-slate-50/80 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1">
                         <Badge
                           variant="outline"
@@ -2011,7 +2044,7 @@ export const ExecomDashboard: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {/* Coordinators & Admins Approval */}
                         {canApproveEvent(evt) && evt.publication_status === "pending_approval" && (
                           <Button
@@ -2054,6 +2087,20 @@ export const ExecomDashboard: React.FC = () => {
                             >
                               <Users className="w-3.5 h-3.5 mr-1 text-blue-600" />
                               <span>Participants</span>
+                            </Button>
+
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedDutyLeaveEventId(evt.id);
+                                setActiveTab("dutyleave");
+                              }}
+                              className="h-7 px-2 text-xs font-bold text-slate-700 border-slate-200 bg-white hover:bg-slate-100"
+                              title="Generate Duty Leave forms for attended students"
+                            >
+                              <FileText className="w-3.5 h-3.5 mr-1 text-emerald-600" />
+                              <span>Duty Leave</span>
                             </Button>
                           </>
                         )}
@@ -2480,7 +2527,7 @@ export const ExecomDashboard: React.FC = () => {
                     const attendedCount = participantRegistrations.filter((r) => r.checked_in).length;
 
                     return (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Button
                           variant="outline"
                           size="sm"
@@ -2524,6 +2571,21 @@ export const ExecomDashboard: React.FC = () => {
                           <span>
                             {downloadingZip ? zipProgress : `Download All (ZIP) (${attendedCount})`}
                           </span>
+                        </Button>
+
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={attendedCount === 0}
+                          onClick={() => {
+                            setSelectedDutyLeaveEventId(curEvt.id);
+                            setActiveTab("dutyleave");
+                          }}
+                          className="h-9 px-3 text-xs font-bold gap-1.5 border-slate-300 text-slate-800 bg-white hover:bg-slate-100"
+                          title="Generate official CEP Duty Leave forms for attended participants"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Duty Leave ({attendedCount})</span>
                         </Button>
 
                         {curEvt.certificate_drive_link && (
@@ -2718,7 +2780,7 @@ export const ExecomDashboard: React.FC = () => {
                           {filtered.map((reg) => (
                             <tr key={reg.id} className="hover:bg-slate-50/60 transition-colors">
                               <td className="py-3 px-4">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="font-mono font-bold text-slate-800 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded text-[11px]">
                                     {reg.ticket_code}
                                   </span>
@@ -2774,7 +2836,7 @@ export const ExecomDashboard: React.FC = () => {
                               </td>
 
                               <td className="py-3 px-4">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   {reg.email_status === "sent" ? (
                                     <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                                       <Check className="w-3 h-3 text-emerald-600" />
@@ -2985,6 +3047,17 @@ export const ExecomDashboard: React.FC = () => {
               </div>
             )}
           </div>
+        )}
+
+        {/* ================================================================ */}
+        {/* TAB: DUTY LEAVE GENERATOR */}
+        {/* ================================================================ */}
+        {activeTab === "dutyleave" && (
+          <DutyLeaveGeneratorPanel
+            events={isAdmin ? events : events.filter((e) => canManageEventAttendees(e))}
+            selectedEventId={selectedDutyLeaveEventId}
+            onSelectEventId={setSelectedDutyLeaveEventId}
+          />
         )}
 
         {/* ================================================================ */}
@@ -3910,6 +3983,8 @@ export const ExecomDashboard: React.FC = () => {
             <QrCode className="w-6 h-6" />
           ) : activeTab === "participants" ? (
             <UserCheck className="w-6 h-6" />
+          ) : activeTab === "dutyleave" ? (
+            <FileText className="w-6 h-6" />
           ) : activeTab === "calendar" ? (
             <CalendarDays className="w-6 h-6" />
           ) : activeTab === "team" ? (
@@ -3966,6 +4041,16 @@ export const ExecomDashboard: React.FC = () => {
               >
                 <UserCheck className="w-4 h-4" />
                 <span>Participants List</span>
+              </button>
+
+              <button
+                onClick={() => { setActiveTab("dutyleave"); setMobileFloatingMenuOpen(false); }}
+                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold ${
+                  activeTab === "dutyleave" ? "bg-emerald-600 text-white font-bold" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <FileText className="w-4 h-4" />
+                <span>Duty Leave</span>
               </button>
 
               <button
