@@ -23,12 +23,10 @@ import type { EventItem, EventRegistration } from "@/types";
 import { syncCertificateToDrive } from "./driveSync";
 
 import {
-  crestLogoBase64,
   sigCommunityLeadBase64,
   sigFaculty1Base64,
   sigFaculty2Base64,
   sigPrincipalBase64,
-  fossClubLogoBase64,
 } from "./certificateAssets";
 
 // ============================================================================
@@ -63,21 +61,22 @@ export function formatCertificateFilename(attendeeName: string, certificateId: s
 }
 
 // ============================================================================
-// PAGE SIZE
+// PREMIUM GREEN CERTIFICATE DESIGN
+// A4 LANDSCAPE — 297 x 210 mm
 // ============================================================================
 
 const PAGE_W = 297;
 const PAGE_H = 210;
 const SCALE = 10;
 
-const GREEN = "#00965e";
-const DARK_GREEN = "#006747";
-const BRIGHT_GREEN = "#16b364";
-const BLACK = "#101010";
-const DARK = "#1f2937";
-const GRAY = "#64748b";
-const LIGHT_GRAY = "#d1d5db";
-const WHITE = "#ffffff";
+const GREEN = "#15965E";
+const DARK_GREEN = "#075C3C";
+const BRIGHT_GREEN = "#25B978";
+const MINT = "#E9F5EE";
+const BLACK = "#18251F";
+const DARK = "#35443B";
+const GRAY = "#78857D";
+const WHITE = "#FFFFFF";
 
 // ============================================================================
 // SIGNATURES — ORDER
@@ -421,162 +420,104 @@ function drawWrappedPdfText(
   return y + lines.length * lineHeight;
 }
 
-// ============================================================================
-// PDF WATERMARK / BACKGROUND DESIGN
-// ============================================================================
+let cachedInterFontsPromise: Promise<{ regular: string; bold: string }> | null = null;
 
-function drawPdfBackgroundDesign(doc: jsPDF) {
-  // Very subtle central watermark circles.
-  doc.setDrawColor(235, 244, 239);
-  doc.setLineWidth(0.45);
-
-  doc.circle(148.5, 105, 48);
-  doc.circle(148.5, 105, 40);
-  doc.circle(148.5, 105, 32);
-
-  // Subtle diagonal decorative lines.
-  doc.setDrawColor(242, 247, 244);
-  doc.setLineWidth(0.25);
-
-  for (let i = 0; i < 6; i++) {
-    const offset = i * 5;
-
-    doc.line(
-      17 + offset,
-      17,
-      37 + offset,
-      37
-    );
-
-    doc.line(
-      PAGE_W - 17 - offset,
-      17,
-      PAGE_W - 37 - offset,
-      37
-    );
+async function registerInterFonts(doc: jsPDF) {
+  async function loadFont(url: string): Promise<string> {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Unable to load font: ${url}`);
+    }
+    const buffer = await response.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    bytes.forEach((byte) => {
+      binary += String.fromCharCode(byte);
+    });
+    return btoa(binary);
   }
 
-  // Tiny watermark dots.
-  doc.setFillColor(235, 244, 239);
+  if (!cachedInterFontsPromise) {
+    cachedInterFontsPromise = Promise.all([
+      loadFont("/fonts/Inter-Regular.ttf"),
+      loadFont("/fonts/Inter-Bold.ttf"),
+    ]).then(([regular, bold]) => ({ regular, bold })).catch((err) => {
+      cachedInterFontsPromise = null;
+      throw err;
+    });
+  }
 
-  const dots = [
-    [24, 105],
-    [29, 105],
-    [34, 105],
-    [263, 105],
-    [268, 105],
-    [273, 105],
-  ];
+  const { regular, bold } = await cachedInterFontsPromise;
 
-  dots.forEach(([x, y]) => {
-    doc.circle(x, y, 0.65, "F");
-  });
+  doc.addFileToVFS("Inter-Regular.ttf", regular);
+  doc.addFileToVFS("Inter-Bold.ttf", bold);
+
+  doc.addFont("Inter-Regular.ttf", "Inter", "normal");
+  doc.addFont("Inter-Bold.ttf", "Inter", "bold");
 }
 
 // ============================================================================
-// PDF BORDER
+// PDF BACKGROUND
+// ============================================================================
+
+function drawPdfBackgroundDesign(doc: jsPDF) {
+  // Large, subtle decorative watermark circles.
+  doc.setDrawColor(241, 247, 243);
+  doc.setLineWidth(0.8);
+
+  [65, 55, 45].forEach((radius) => {
+    doc.circle(190, 105, radius);
+  });
+
+  // Soft diagonal watermark lines.
+  doc.setDrawColor(245, 249, 246);
+  doc.setLineWidth(0.4);
+
+  for (let i = 0; i < 10; i++) {
+    doc.line(95 + i * 8, 15, 125 + i * 8, 45);
+  }
+
+  // Subtle bottom-right dots.
+  doc.setFillColor(226, 241, 232);
+
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 6; c++) {
+      doc.circle(270 + c * 4, 180 + r * 4, 0.8, "F");
+    }
+  }
+}
+
+// ============================================================================
+// PDF FRAME
 // ============================================================================
 
 function drawPdfFrame(doc: jsPDF) {
   doc.setFillColor(255, 255, 255);
+  doc.rect(0, 0, PAGE_W, PAGE_H, "F");
 
-  doc.rect(
-    0,
-    0,
-    PAGE_W,
-    PAGE_H,
-    "F"
-  );
-
-  // Background watermark.
   drawPdfBackgroundDesign(doc);
 
-  // Outer frame.
-  doc.setDrawColor(35, 35, 35);
-  doc.setLineWidth(0.55);
+  // Outer green border.
+  doc.setDrawColor(0, 105, 67);
+  doc.setLineWidth(0.8);
+  doc.rect(7, 7, 283, 196);
 
-  doc.rect(
-    7.5,
-    7.5,
-    PAGE_W - 15,
-    PAGE_H - 15
-  );
+  // Left sidebar background.
+  doc.setFillColor(245, 250, 246);
+  doc.rect(8, 8, 65, 194, "F");
 
-  // Inner frame.
-  doc.setDrawColor(203, 203, 203);
-  doc.setLineWidth(0.3);
+  // Sidebar separator.
+  doc.setDrawColor(0, 105, 67);
+  doc.setLineWidth(0.5);
+  doc.line(73, 13, 73, 197);
 
-  doc.rect(
-    14,
-    14,
-    PAGE_W - 28,
-    PAGE_H - 28
-  );
-
-  drawPdfCorners(doc);
-}
-
-function drawPdfCorners(doc: jsPDF) {
-  const length = 21;
-  const margin = 14;
-
-  doc.setLineWidth(1.4);
-  doc.setDrawColor(0, 150, 94);
-
-  // Top left.
-  doc.line(margin, margin, margin + length, margin);
-  doc.line(margin, margin, margin, margin + length);
-
-  // Top right.
-  doc.line(
-    PAGE_W - margin,
-    margin,
-    PAGE_W - margin - length,
-    margin
-  );
-
-  doc.line(
-    PAGE_W - margin,
-    margin,
-    PAGE_W - margin,
-    margin + length
-  );
-
-  // Bottom left.
-  doc.line(
-    margin,
-    PAGE_H - margin,
-    margin + length,
-    PAGE_H - margin
-  );
-
-  doc.line(
-    margin,
-    PAGE_H - margin,
-    margin,
-    PAGE_H - margin - length
-  );
-
-  // Bottom right.
-  doc.line(
-    PAGE_W - margin,
-    PAGE_H - margin,
-    PAGE_W - margin - length,
-    PAGE_H - margin
-  );
-
-  doc.line(
-    PAGE_W - margin,
-    PAGE_H - margin,
-    PAGE_W - margin,
-    PAGE_H - margin - length
-  );
-
-  // Center ornaments.
+  // Green top accent.
   doc.setFillColor(0, 150, 94);
+  doc.rect(8, 8, 282, 2.5, "F");
 
-  doc.circle(PAGE_W / 2, 14, 1.1, "F");
-  doc.circle(PAGE_W / 2, PAGE_H - 14, 1.1, "F");
+  // Sidebar decorative accent.
+  doc.setFillColor(0, 150, 94);
+  doc.rect(8, 8, 3, 194, "F");
 }
 
 // ============================================================================
@@ -584,62 +525,119 @@ function drawPdfCorners(doc: jsPDF) {
 // ============================================================================
 
 async function drawPdfHeader(doc: jsPDF) {
-  const centerX = 148.5;
+  const centerX = 185;
 
-  await addPdfImage(
-    doc,
-    crestLogoBase64,
-    111,
-    15,
-    26,
-    21
-  );
-
-  await addPdfImage(
-    doc,
-    fossClubLogoBase64,
-    146,
-    15,
-    40,
-    21
-  );
-
-  // Club name.
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11.5);
-  doc.setTextColor(0, 80, 54);
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(0, 105, 67);
 
   doc.text(
-    "FREE AND OPEN SOURCE SOFTWARE CLUB",
+    "FOSS CEPRN | COLLEGE OF ENGINEERING PERUMON",
     centerX,
-    40,
+    27,
     { align: "center" }
   );
 
-  // Organization.
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.7);
-  doc.setTextColor(45, 45, 45);
+  // Small decorative divider.
+  doc.setDrawColor(37, 185, 120);
+  doc.setLineWidth(0.7);
+  doc.line(110, 33, 260, 33);
 
-  doc.text(
-    "FOSS CEPRN   |   COLLEGE OF ENGINEERING PERUMON",
-    centerX,
-    45,
-    { align: "center" }
-  );
-
-  // Header line.
-  doc.setDrawColor(0, 150, 94);
-  doc.setLineWidth(0.4);
-
-  doc.line(75, 49, 222, 49);
-
-  doc.setFillColor(0, 150, 94);
-  doc.circle(centerX, 49, 0.9, "F");
+  doc.setFillColor(37, 185, 120);
+  doc.circle(centerX, 33, 1, "F");
 }
 
 // ============================================================================
-// PDF CERTIFICATE CONTENT — UPDATED SPACING
+// PDF SIDEBAR
+// ============================================================================
+
+function drawPdfSidebar(
+  doc: jsPDF,
+  formattedDate: string,
+  certId: string,
+  qrDataUrl: string
+) {
+  const centerX = 40;
+
+  // Date.
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(7);
+  doc.setTextColor(0, 105, 67);
+  doc.text("COMPLETION DATE", 18, 53);
+
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(35, 45, 39);
+  const dateLines = doc.splitTextToSize(formattedDate, 48);
+  doc.text(dateLines, 18, 60);
+
+  // Certificate ID.
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(7);
+  doc.setTextColor(0, 105, 67);
+  doc.text("CERTIFICATE ID", 18, 82);
+
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(7);
+  doc.setTextColor(35, 45, 39);
+  const idLines = doc.splitTextToSize(certId, 48);
+  doc.text(idLines, 18, 90);
+
+  // QR card directly below Certificate ID.
+  if (qrDataUrl) {
+    const x = 19;
+    const y = 104;
+    const size = 42;
+
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(0, 150, 94);
+    doc.setLineWidth(0.6);
+    doc.roundedRect(x, y, size, size + 13, 2, 2, "FD");
+
+    doc.addImage(
+      qrDataUrl,
+      "PNG",
+      x + 6,
+      y + 4,
+      30,
+      30
+    );
+
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(6);
+    doc.setTextColor(0, 105, 67);
+    doc.text(
+      "SCAN TO VERIFY",
+      centerX,
+      y + 38,
+      { align: "center" }
+    );
+  }
+
+  // Sidebar footer.
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(6.5);
+  doc.setTextColor(0, 105, 67);
+  doc.text(
+    "FOSS CEPRN",
+    centerX,
+    183,
+    { align: "center" }
+  );
+
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(5.5);
+  doc.setTextColor(100, 110, 103);
+  doc.text(
+    "College of Engineering Perumon",
+    centerX,
+    188,
+    { align: "center" }
+  );
+}
+
+// ============================================================================
+// PDF MAIN CONTENT
 // ============================================================================
 
 function drawPdfMainContent(
@@ -648,257 +646,107 @@ function drawPdfMainContent(
   eventTitle: string,
   formattedDate: string
 ) {
-  const centerX = 148.5;
+  const contentX = 91;
+  const contentWidth = 178;
 
-  // Certificate title.
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(21);
-  doc.setTextColor(0, 115, 75);
-
+  // Certificate heading.
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(23);
+  doc.setTextColor(0, 105, 67);
   doc.text(
-    "CERTIFICATE OF PARTICIPATION",
-    centerX,
-    59,
-    { align: "center" }
+    "CERTIFICATE OF",
+    contentX,
+    57
   );
 
-  // Subtitle — more breathing room.
-  doc.setFont("times", "italic");
-  doc.setFontSize(11);
-  doc.setTextColor(100, 116, 139);
-
+  doc.setTextColor(21, 150, 94);
   doc.text(
-    "This certificate is proudly awarded to",
-    centerX,
-    72,
-    { align: "center" }
+    "PARTICIPATION",
+    contentX,
+    68
+  );
+
+  // Subtitle.
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(105, 115, 108);
+  doc.text(
+    "THIS CERTIFICATE IS PROUDLY PRESENTED TO",
+    contentX,
+    84
   );
 
   // Participant name.
-  doc.setFont("helvetica", "bold");
+  doc.setFont("Inter", "bold");
+  doc.setTextColor(7, 92, 60);
+  fitText(doc, attendeeName, contentWidth, 23, 13);
+  doc.text(attendeeName, contentX, 101);
 
-  fitText(
-    doc,
-    attendeeName,
-    175,
-    25,
-    14
+  // Name underline.
+  const nameWidth = Math.min(
+    doc.getTextWidth(attendeeName),
+    contentWidth
   );
-
-  doc.setTextColor(20, 20, 20);
-
-  doc.text(
-    attendeeName,
-    centerX,
-    85,
-    { align: "center" }
-  );
-
-  // Underline.
-  const nameWidth = doc.getTextWidth(attendeeName);
-
-  const lineWidth = Math.min(
-    175,
-    Math.max(90, nameWidth + 20)
-  );
-
   doc.setDrawColor(0, 150, 94);
-  doc.setLineWidth(0.65);
-
+  doc.setLineWidth(0.6);
   doc.line(
-    centerX - lineWidth / 2,
-    89,
-    centerX + lineWidth / 2,
-    89
+    contentX,
+    106,
+    contentX + nameWidth,
+    106
   );
 
-  doc.setFillColor(0, 150, 94);
-  doc.circle(centerX, 89, 0.85, "F");
-
-  // Participation text — larger.
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(11.5);
-  doc.setTextColor(50, 50, 50);
-
+  // Description.
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(55, 65, 59);
   doc.text(
-    "in recognition of their active participation in",
-    centerX,
-    98,
-    { align: "center" }
+    "IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN",
+    contentX,
+    119
   );
 
-  // Event title — larger.
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(0, 130, 80);
+  // Event title.
+  doc.setFont("Inter", "bold");
+  doc.setTextColor(0, 115, 75);
+  let eventFont = 14;
+  fitText(doc, eventTitle, contentWidth, eventFont, 9);
+  eventFont = doc.getFontSize();
+  doc.setFontSize(eventFont);
 
   const eventLines = doc.splitTextToSize(
     eventTitle,
-    175
+    contentWidth
   );
+  doc.text(eventLines, contentX, 130);
 
-  let eventFontSize = 14;
+  // Organization and date description.
+  const eventBottom = 130 + eventLines.length * 5;
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(85, 95, 88);
 
-  if (eventLines.length > 2) {
-    eventFontSize = 11.5;
-  } else if (eventTitle.length > 45) {
-    eventFontSize = 12.5;
-  } else if (eventTitle.length > 32) {
-    eventFontSize = 13;
-  }
-
-  doc.setFontSize(eventFontSize);
-
-  const eventY = 106;
-  const eventLineHeight = eventFontSize * 0.38;
-
-  doc.text(
-    eventLines,
-    centerX,
-    eventY,
-    { align: "center" }
-  );
-
-  const eventBottom =
-    eventY + eventLines.length * eventLineHeight;
-
-  // Date/organization sentence — larger.
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.8);
-  doc.setTextColor(65, 65, 65);
-
-  const dateText =
+  const description =
     `Organized by FOSS CEPRN, College of Engineering Perumon, conducted on ${formattedDate}.`;
-
-  const dateLines = doc.splitTextToSize(
-    dateText,
-    175
+  const descriptionLines = doc.splitTextToSize(
+    description,
+    contentWidth
   );
-
-  const dateY = eventBottom + 4.5;
-  const dateLineHeight = 4.3;
-
   doc.text(
-    dateLines,
-    centerX,
-    dateY,
-    { align: "center" }
+    descriptionLines,
+    contentX,
+    eventBottom + 5
   );
 
-  // Appreciation.
-  doc.setFont("times", "italic");
-  doc.setFontSize(9.2);
-  doc.setTextColor(110, 110, 110);
-
-  const appreciation =
-    "With appreciation for their enthusiasm, learning, and contribution to the open-source community.";
-
-  const appreciationLines = doc.splitTextToSize(
-    appreciation,
-    175
-  );
-
-  const appreciationY =
-    dateY + dateLines.length * dateLineHeight + 3;
-
+  // Appreciation text.
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(7.5);
+  doc.setTextColor(110, 120, 112);
   doc.text(
-    appreciationLines,
-    centerX,
-    appreciationY,
-    { align: "center" }
-  );
-}
-
-// ============================================================================
-// PDF QR CARD
-// ============================================================================
-
-function drawPdfQr(
-  doc: jsPDF,
-  qrDataUrl: string,
-  certId: string
-) {
-  if (!qrDataUrl) return;
-
-  const x = 242;
-  const y = 74;
-  const w = 36;
-  const h = 56;
-
-  // Card.
-  doc.setFillColor(250, 253, 251);
-  doc.setDrawColor(0, 150, 94);
-  doc.setLineWidth(0.55);
-
-  doc.roundedRect(x, y, w, h, 2, 2, "FD");
-
-  // Heading.
-  doc.setFillColor(0, 115, 75);
-
-  doc.roundedRect(
-    x + 2,
-    y + 2.5,
-    w - 4,
-    5.2,
-    1,
-    1,
-    "F"
-  );
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(5.2);
-  doc.setTextColor(255, 255, 255);
-
-  doc.text(
-    "VERIFY CERTIFICATE",
-    x + w / 2,
-    y + 6.1,
-    { align: "center" }
-  );
-
-  // QR.
-  try {
-    doc.addImage(
-      qrDataUrl,
-      "PNG",
-      x + 4,
-      y + 9.5,
-      28,
-      28
-    );
-  } catch (error) {
-    console.warn("QR embedding failed:", error);
-  }
-
-  // Certificate ID.
-  doc.setFont("courier", "bold");
-
-  fitText(
-    doc,
-    certId,
-    w - 4,
-    4.5,
-    3.2
-  );
-
-  doc.setTextColor(35, 35, 35);
-
-  doc.text(
-    certId,
-    x + w / 2,
-    y + 43,
-    { align: "center" }
-  );
-
-  // Verification label.
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(4.8);
-  doc.setTextColor(0, 115, 75);
-
-  doc.text(
-    "SCAN • VERIFY • AUTHENTIC",
-    x + w / 2,
-    y + 49,
-    { align: "center" }
+    "With appreciation for their enthusiasm, learning and contribution to the open-source community.",
+    contentX,
+    151,
+    { maxWidth: contentWidth }
   );
 }
 
@@ -910,286 +758,125 @@ async function drawPdfSignatures(
   doc: jsPDF,
   preparedSignatures: string[]
 ) {
-  // Equal spacing.
-  const centers = [42, 113, 184, 255];
-
-  const imageY = 140;
-  const imageH = 18;
-  const lineY = 162;
+  const centers = [105, 157, 209, 261];
+  const imageY = 157;
+  const imageH = 15;
+  const lineY = 174;
 
   for (let i = 0; i < SIGNATURES.length; i++) {
     const signature = SIGNATURES[i];
     const center = centers[i];
 
-    // Signature image.
     await addPdfImage(
       doc,
       preparedSignatures[i] || signature.src,
-      center - 22,
+      center - 17,
       imageY,
-      44,
+      34,
       imageH
     );
 
-    // Signature line.
-    doc.setDrawColor(110, 120, 130);
+    doc.setDrawColor(100, 120, 108);
     doc.setLineWidth(0.35);
+    doc.line(center - 21, lineY, center + 21, lineY);
 
-    doc.line(
-      center - 23,
-      lineY,
-      center + 23,
-      lineY
-    );
-
-    // Name.
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.1);
-    doc.setTextColor(20, 20, 20);
-
-    fitText(
-      doc,
-      signature.name,
-      48,
-      7.1,
-      5.7
-    );
-
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(6.5);
+    doc.setTextColor(25, 40, 30);
+    fitText(doc, signature.name, 45, 6.5, 5);
     doc.text(
       signature.name,
       center,
-      167,
+      179,
       { align: "center" }
     );
 
-    // Role.
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(6.2);
-    doc.setTextColor(70, 70, 70);
-
-    fitText(
-      doc,
-      signature.role,
-      48,
-      6.2,
-      4.8
-    );
-
+    doc.setFont("Inter", "normal");
+    doc.setFontSize(5.5);
+    doc.setTextColor(95, 105, 98);
+    fitText(doc, signature.role, 45, 5.5, 4.5);
     doc.text(
       signature.role,
       center,
-      172,
+      184,
       { align: "center" }
     );
   }
 
-  // Footer divider.
+  // Bottom divider.
   doc.setDrawColor(0, 150, 94);
-  doc.setLineWidth(0.3);
+  doc.setLineWidth(0.35);
+  doc.line(88, 191, 280, 191);
 
-  doc.line(18, 179, 279, 179);
-
-  // Footer.
-  doc.setFont("times", "italic");
-  doc.setFontSize(6.3);
-  doc.setTextColor(120, 120, 120);
-
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(6);
+  doc.setTextColor(110, 120, 112);
   doc.text(
-    "FOSS CEPRN  •  College of Engineering Perumon",
-    PAGE_W / 2,
+    "FOSS CEPRN • College of Engineering Perumon",
     184,
+    196,
     { align: "center" }
   );
 }
 
 // ============================================================================
-// CANVAS WATERMARK
+// CANVAS BACKGROUND
 // ============================================================================
 
-function drawCanvasBackgroundDesign(
-  ctx: CanvasRenderingContext2D
-) {
-  // Soft circular watermark.
-  ctx.strokeStyle = "#edf5f0";
-  ctx.lineWidth = 0.45;
+function drawCanvasBackgroundDesign(ctx: CanvasRenderingContext2D) {
+  ctx.strokeStyle = "#F1F7F3";
+  ctx.lineWidth = 0.8;
 
-  [48, 40, 32].forEach((radius) => {
+  [65, 55, 45].forEach((radius) => {
     ctx.beginPath();
-
-    ctx.arc(
-      PAGE_W / 2,
-      PAGE_H / 2,
-      radius,
-      0,
-      Math.PI * 2
-    );
-
+    ctx.arc(190, 105, radius, 0, Math.PI * 2);
     ctx.stroke();
   });
 
-  // Subtle diagonal lines.
-  ctx.strokeStyle = "#f3f7f4";
-  ctx.lineWidth = 0.25;
+  ctx.fillStyle = "#E2F1E8";
 
-  for (let i = 0; i < 6; i++) {
-    const offset = i * 5;
-
-    ctx.beginPath();
-    ctx.moveTo(17 + offset, 17);
-    ctx.lineTo(37 + offset, 37);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(PAGE_W - 17 - offset, 17);
-    ctx.lineTo(PAGE_W - 37 - offset, 37);
-    ctx.stroke();
-  }
-
-  // Small watermark dots.
-  ctx.fillStyle = "#ebf4ef";
-
-  [
-    [24, 105],
-    [29, 105],
-    [34, 105],
-    [263, 105],
-    [268, 105],
-    [273, 105],
-  ].forEach(([x, y]) => {
-    ctx.beginPath();
-    ctx.arc(x, y, 0.65, 0, Math.PI * 2);
-    ctx.fill();
-  });
-}
-
-// ============================================================================
-// CANVAS DECORATION
-// ============================================================================
-
-function drawCanvasFrame(
-  ctx: CanvasRenderingContext2D
-) {
-  // White background.
-  ctx.fillStyle = WHITE;
-  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
-
-  // Watermark.
-  drawCanvasBackgroundDesign(ctx);
-
-  // Outer border.
-  ctx.strokeStyle = "#333333";
-  ctx.lineWidth = 0.55;
-
-  ctx.strokeRect(
-    7.5,
-    7.5,
-    PAGE_W - 15,
-    PAGE_H - 15
-  );
-
-  // Inner border.
-  ctx.strokeStyle = "#d0d0d0";
-  ctx.lineWidth = 0.3;
-
-  ctx.strokeRect(
-    14,
-    14,
-    PAGE_W - 28,
-    PAGE_H - 28
-  );
-
-  drawCanvasCorners(ctx);
-}
-
-function drawCanvasCorners(
-  ctx: CanvasRenderingContext2D
-) {
-  // Top-left black accent.
-  ctx.fillStyle = "#111111";
-
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(31, 0);
-  ctx.lineTo(26, 22);
-  ctx.lineTo(0, 18);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = "#666666";
-
-  ctx.beginPath();
-  ctx.moveTo(0, 18);
-  ctx.lineTo(22, 23);
-  ctx.lineTo(16, 43);
-  ctx.lineTo(0, 40);
-  ctx.closePath();
-  ctx.fill();
-
-  // Top-right green accent.
-  ctx.fillStyle = "#10b364";
-
-  ctx.beginPath();
-  ctx.moveTo(270, 0);
-  ctx.lineTo(297, 0);
-  ctx.lineTo(297, 18);
-  ctx.lineTo(279, 26);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = "#16b364";
-  ctx.lineWidth = 1.1;
-
-  ctx.beginPath();
-  ctx.moveTo(268, 8);
-  ctx.lineTo(281, 35);
-  ctx.lineTo(297, 29);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(265, 14);
-  ctx.lineTo(278, 37);
-  ctx.lineTo(297, 32);
-  ctx.stroke();
-
-  // Bottom-left accent.
-  ctx.strokeStyle = "#10b364";
-  ctx.lineWidth = 1.1;
-
-  for (let i = 0; i < 3; i++) {
-    const offset = i * 4;
-
-    ctx.beginPath();
-    ctx.moveTo(0, 197 - offset);
-    ctx.lineTo(26 - offset, 197 - offset);
-    ctx.lineTo(22 - offset, 210 - offset);
-    ctx.stroke();
-  }
-
-  // Bottom-right dots.
-  ctx.fillStyle = "#dddddd";
-
-  for (let row = 0; row < 6; row++) {
-    for (let col = 0; col < 6; col++) {
-      const x = 277 + col * 3;
-      const y = 184 + row * 3;
-
-      if (x > PAGE_W || y > PAGE_H) continue;
-
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 6; c++) {
       ctx.beginPath();
-      ctx.arc(x, y, 1.35, 0, Math.PI * 2);
+      ctx.arc(270 + c * 4, 180 + r * 4, 0.8, 0, Math.PI * 2);
       ctx.fill();
     }
   }
+}
 
-  ctx.fillStyle = "#333333";
+// ============================================================================
+// CANVAS FRAME
+// ============================================================================
 
+function drawCanvasFrame(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = WHITE;
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+  drawCanvasBackgroundDesign(ctx);
+
+  // Outer border.
+  ctx.strokeStyle = DARK_GREEN;
+  ctx.lineWidth = 0.8;
+  ctx.strokeRect(7, 7, 283, 196);
+
+  // Sidebar.
+  ctx.fillStyle = "#F5FAF6";
+  ctx.fillRect(8, 8, 65, 194);
+
+  // Sidebar separator.
+  ctx.strokeStyle = DARK_GREEN;
+  ctx.lineWidth = 0.5;
   ctx.beginPath();
-  ctx.arc(285, 193, 1.5, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(73, 13);
+  ctx.lineTo(73, 197);
+  ctx.stroke();
 
-  ctx.beginPath();
-  ctx.arc(291, 187, 1.5, 0, Math.PI * 2);
-  ctx.fill();
+  // Top green accent.
+  ctx.fillStyle = GREEN;
+  ctx.fillRect(8, 8, 282, 2.5);
+
+  // Left green accent.
+  ctx.fillRect(8, 8, 3, 194);
 }
 
 // ============================================================================
@@ -1257,58 +944,120 @@ function canvasWrap(
 // CANVAS HEADER
 // ============================================================================
 
-async function drawCanvasHeader(
-  ctx: CanvasRenderingContext2D
-) {
-  const centerX = 148.5;
+async function drawCanvasHeader(ctx: CanvasRenderingContext2D) {
+  const centerX = 183;
 
-  const crest = await loadImage(crestLogoBase64);
-  const foss = await loadImage(fossClubLogoBase64);
+  await document.fonts.ready;
 
-  // Logos.
-  drawCanvasImage(ctx, crest, 111, 15, 26, 21);
-  drawCanvasImage(ctx, foss, 146, 15, 40, 21);
-
-  // Club name.
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "#005036";
-  ctx.font = "bold 3.8px Arial";
+  ctx.fillStyle = DARK_GREEN;
+  ctx.font = "bold 2.8px Inter";
 
   ctx.fillText(
-    "FREE AND OPEN SOURCE SOFTWARE CLUB",
+    "FOSS CEPRN | COLLEGE OF ENGINEERING PERUMON",
     centerX,
-    40
+    27
   );
 
-  // Organization.
-  ctx.fillStyle = "#333333";
-  ctx.font = "3px Arial";
-
-  ctx.fillText(
-    "FOSS CEPRN  |  COLLEGE OF ENGINEERING PERUMON",
-    centerX,
-    45
-  );
-
-  // Divider.
-  ctx.strokeStyle = GREEN;
-  ctx.lineWidth = 0.4;
-
+  ctx.strokeStyle = BRIGHT_GREEN;
+  ctx.lineWidth = 0.7;
   ctx.beginPath();
-  ctx.moveTo(75, 49);
-  ctx.lineTo(222, 49);
+  ctx.moveTo(110, 33);
+  ctx.lineTo(260, 33);
   ctx.stroke();
 
-  ctx.fillStyle = GREEN;
-
+  ctx.fillStyle = BRIGHT_GREEN;
   ctx.beginPath();
-  ctx.arc(centerX, 49, 0.9, 0, Math.PI * 2);
+  ctx.arc(centerX, 33, 1, 0, Math.PI * 2);
   ctx.fill();
 }
 
 // ============================================================================
-// CANVAS MAIN CONTENT — MATCHES PDF
+// CANVAS SIDEBAR
+// ============================================================================
+
+async function drawCanvasSidebar(
+  ctx: CanvasRenderingContext2D,
+  formattedDate: string,
+  certId: string,
+  qrDataUrl: string
+) {
+  const centerX = 40;
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+
+  // Date heading.
+  ctx.fillStyle = DARK_GREEN;
+  ctx.font = "bold 2.5px Inter";
+  ctx.fillText("COMPLETION DATE", 18, 53);
+
+  // Date value.
+  ctx.fillStyle = BLACK;
+  ctx.font = "2.8px Inter";
+  const dateLines = canvasWrap(ctx, formattedDate, 48);
+  dateLines.forEach((line, i) => {
+    ctx.fillText(line, 18, 60 + i * 3.5);
+  });
+
+  // Certificate ID heading.
+  ctx.fillStyle = DARK_GREEN;
+  ctx.font = "bold 2.5px Inter";
+  ctx.fillText("CERTIFICATE ID", 18, 82);
+
+  // Certificate ID.
+  ctx.fillStyle = BLACK;
+  ctx.font = "bold 2.5px Inter";
+  const idLines = canvasWrap(ctx, certId, 48);
+  idLines.forEach((line, i) => {
+    ctx.fillText(line, 18, 90 + i * 3.5);
+  });
+
+  // QR card.
+  if (qrDataUrl) {
+    const qr = await loadImage(qrDataUrl);
+    const x = 19;
+    const y = 104;
+    const size = 42;
+
+    ctx.fillStyle = WHITE;
+    ctx.strokeStyle = GREEN;
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.roundRect(x, y, size, size + 13, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.drawImage(qr, x + 6, y + 4, 30, 30);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = DARK_GREEN;
+    ctx.font = "bold 2px Inter";
+    ctx.fillText(
+      "SCAN TO VERIFY",
+      centerX,
+      y + 38
+    );
+  }
+
+  // Sidebar footer.
+  ctx.textAlign = "center";
+  ctx.fillStyle = DARK_GREEN;
+  ctx.font = "bold 2.5px Inter";
+  ctx.fillText("FOSS CEPRN", centerX, 183);
+
+  ctx.fillStyle = GRAY;
+  ctx.font = "2px Inter";
+  ctx.fillText(
+    "College of Engineering Perumon",
+    centerX,
+    188
+  );
+}
+
+// ============================================================================
+// CANVAS MAIN CONTENT
 // ============================================================================
 
 function drawCanvasMainContent(
@@ -1317,262 +1066,124 @@ function drawCanvasMainContent(
   eventTitle: string,
   formattedDate: string
 ) {
-  const centerX = 148.5;
+  const contentX = 91;
+  const contentWidth = 178;
 
-  ctx.textAlign = "center";
+  ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
 
-  // Certificate title.
-  ctx.fillStyle = "#00734b";
-
-  canvasFitFont(
-    ctx,
-    "CERTIFICATE OF PARTICIPATION",
-    185,
-    8,
-    5.5,
-    "Arial",
-    "bold"
-  );
-
-  ctx.fillText(
-    "CERTIFICATE OF PARTICIPATION",
-    centerX,
-    59
-  );
-
-  // Subtitle.
-  ctx.fillStyle = "#777777";
-  ctx.font = "italic 3.7px Georgia";
-
-  ctx.fillText(
-    "This certificate is proudly awarded to",
-    centerX,
-    72
-  );
-
-  // Participant name.
-  ctx.fillStyle = "#111111";
-
-  canvasFitFont(
-    ctx,
-    attendeeName,
-    175,
-    7.5,
-    4.5,
-    "Arial",
-    "bold"
-  );
-
-  ctx.fillText(
-    attendeeName,
-    centerX,
-    85
-  );
-
-  // Underline.
-  const nameWidth = ctx.measureText(attendeeName).width;
-
-  const lineWidth = Math.min(
-    175,
-    Math.max(90, nameWidth + 20)
-  );
-
-  ctx.strokeStyle = GREEN;
-  ctx.lineWidth = 0.65;
-
-  ctx.beginPath();
-  ctx.moveTo(centerX - lineWidth / 2, 89);
-  ctx.lineTo(centerX + lineWidth / 2, 89);
-  ctx.stroke();
+  // Main heading.
+  ctx.fillStyle = DARK_GREEN;
+  ctx.font = "bold 8px Inter";
+  ctx.fillText("CERTIFICATE OF", contentX, 57);
 
   ctx.fillStyle = GREEN;
+  ctx.fillText("PARTICIPATION", contentX, 68);
 
-  ctx.beginPath();
-  ctx.arc(centerX, 89, 0.85, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Participation sentence.
-  ctx.fillStyle = "#333333";
-  ctx.font = "3.8px Arial";
-
+  // Subtitle.
+  ctx.fillStyle = GRAY;
+  ctx.font = "3px Inter";
   ctx.fillText(
-    "in recognition of their active participation in",
-    centerX,
-    98
+    "THIS CERTIFICATE IS PROUDLY PRESENTED TO",
+    contentX,
+    84
+  );
+
+  // Recipient.
+  ctx.fillStyle = DARK_GREEN;
+  canvasFitFont(
+    ctx,
+    attendeeName,
+    contentWidth,
+    7.5,
+    4,
+    "Inter",
+    "bold"
+  );
+  ctx.fillText(attendeeName, contentX, 101);
+
+  // Underline.
+  const nameWidth = Math.min(
+    ctx.measureText(attendeeName).width,
+    contentWidth
+  );
+  ctx.strokeStyle = GREEN;
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(contentX, 106);
+  ctx.lineTo(contentX + nameWidth, 106);
+  ctx.stroke();
+
+  // Description.
+  ctx.fillStyle = DARK;
+  ctx.font = "2.9px Inter";
+  ctx.fillText(
+    "IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN",
+    contentX,
+    119
   );
 
   // Event title.
-  ctx.fillStyle = "#008250";
+  ctx.fillStyle = GREEN;
+  let eventFont = 4.8;
+  canvasFitFont(
+    ctx,
+    eventTitle,
+    contentWidth,
+    eventFont,
+    3.2,
+    "Inter",
+    "bold"
+  );
 
   const eventLines = canvasWrap(
     ctx,
     eventTitle,
-    175
+    contentWidth
   );
 
-  let eventFontSize = 4.8;
-
-  if (eventLines.length > 2) {
-    eventFontSize = 4;
-  } else if (eventTitle.length > 45) {
-    eventFontSize = 4.3;
-  } else if (eventTitle.length > 32) {
-    eventFontSize = 4.5;
-  }
-
-  ctx.font = `bold ${eventFontSize}px Arial`;
-
-  const eventY = 106;
+  const eventY = 130;
   const eventLineHeight = 5;
 
-  eventLines.forEach((line, index) => {
+  eventLines.forEach((line, i) => {
     ctx.fillText(
       line,
-      centerX,
-      eventY + index * eventLineHeight
+      contentX,
+      eventY + i * eventLineHeight
     );
   });
 
-  const eventBottom =
-    eventY + eventLines.length * eventLineHeight;
-
-  // Date and organization.
-  ctx.fillStyle = "#4b5563";
-  ctx.font = "3.4px Arial";
+  // Event description.
+  ctx.fillStyle = DARK;
+  ctx.font = "2.6px Inter";
 
   const description =
     `Organized by FOSS CEPRN, College of Engineering Perumon, conducted on ${formattedDate}.`;
-
-  const dateLines = canvasWrap(
+  const descriptionLines = canvasWrap(
     ctx,
     description,
-    175
+    contentWidth
   );
 
-  const dateY = eventBottom + 4.5;
-  const dateLineHeight = 4.3;
+  const descriptionY =
+    eventY + eventLines.length * eventLineHeight + 5;
 
-  dateLines.forEach((line, index) => {
+  descriptionLines.forEach((line, i) => {
     ctx.fillText(
       line,
-      centerX,
-      dateY + index * dateLineHeight
+      contentX,
+      descriptionY + i * 3.5
     );
   });
 
   // Appreciation.
-  ctx.fillStyle = "#888888";
-  ctx.font = "italic 3.2px Georgia";
-
-  const appreciation =
-    "With appreciation for their enthusiasm, learning, and contribution to the open-source community.";
-
-  const appreciationLines = canvasWrap(
-    ctx,
-    appreciation,
-    175
+  ctx.fillStyle = GRAY;
+  ctx.font = "italic 2.5px Inter";
+  ctx.fillText(
+    "With appreciation for their enthusiasm, learning and contribution to the open-source community.",
+    contentX,
+    151
   );
-
-  const appreciationY =
-    dateY + dateLines.length * dateLineHeight + 3;
-
-  appreciationLines.forEach((line, index) => {
-    ctx.fillText(
-      line,
-      centerX,
-      appreciationY + index * 3.8
-    );
-  });
-}
-
-// ============================================================================
-// CANVAS QR
-// ============================================================================
-
-async function drawCanvasQr(
-  ctx: CanvasRenderingContext2D,
-  qrDataUrl: string,
-  certId: string
-) {
-  if (!qrDataUrl) return;
-
-  try {
-    const qr = await loadImage(qrDataUrl);
-
-    const x = 242;
-    const y = 74;
-    const w = 36;
-    const h = 56;
-
-    // Card.
-    ctx.fillStyle = "#fbfdfc";
-    ctx.strokeStyle = GREEN;
-    ctx.lineWidth = 0.55;
-
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Header.
-    ctx.fillStyle = DARK_GREEN;
-
-    ctx.beginPath();
-    ctx.roundRect(x + 2, y + 2.5, w - 4, 5.2, 1);
-    ctx.fill();
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "alphabetic";
-    ctx.fillStyle = WHITE;
-    ctx.font = "bold 1.7px Arial";
-
-    ctx.fillText(
-      "VERIFY CERTIFICATE",
-      x + w / 2,
-      y + 6.1
-    );
-
-    // QR.
-    ctx.drawImage(
-      qr,
-      x + 4,
-      y + 9.5,
-      28,
-      28
-    );
-
-    // Certificate ID.
-    ctx.fillStyle = "#222222";
-
-    canvasFitFont(
-      ctx,
-      certId,
-      w - 4,
-      1.55,
-      1.1,
-      "monospace",
-      "bold"
-    );
-
-    ctx.fillText(
-      certId,
-      x + w / 2,
-      y + 43
-    );
-
-    // Verification footer.
-    ctx.fillStyle = GREEN;
-    ctx.font = "bold 1.55px Arial";
-
-    ctx.fillText(
-      "SCAN • VERIFY • AUTHENTIC",
-      x + w / 2,
-      y + 49
-    );
-  } catch (error) {
-    console.warn("PNG QR rendering failed:", error);
-  }
 }
 
 // ============================================================================
@@ -1583,11 +1194,13 @@ async function drawCanvasSignatures(
   ctx: CanvasRenderingContext2D,
   preparedSignatures: string[]
 ) {
-  const centers = [42, 113, 184, 255];
+  const centers = [105, 157, 209, 261];
+  const imageY = 157;
+  const imageH = 15;
+  const lineY = 174;
 
-  const imageY = 140;
-  const imageH = 18;
-  const lineY = 162;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
 
   for (let i = 0; i < SIGNATURES.length; i++) {
     const signature = SIGNATURES[i];
@@ -1597,89 +1210,67 @@ async function drawCanvasSignatures(
       const img = await loadImage(
         preparedSignatures[i] || signature.src
       );
-
       drawCanvasImage(
         ctx,
         img,
-        center - 22,
+        center - 17,
         imageY,
-        44,
+        34,
         imageH
       );
     } catch (error) {
-      console.warn(
-        "Canvas signature failed:",
-        signature.name,
-        error
-      );
+      console.warn("Signature image failed:", error);
     }
 
     // Signature line.
-    ctx.strokeStyle = "#7c8794";
+    ctx.strokeStyle = "#64756A";
     ctx.lineWidth = 0.35;
-
     ctx.beginPath();
-    ctx.moveTo(center - 23, lineY);
-    ctx.lineTo(center + 23, lineY);
+    ctx.moveTo(center - 21, lineY);
+    ctx.lineTo(center + 21, lineY);
     ctx.stroke();
 
     // Name.
-    ctx.fillStyle = "#111111";
-
+    ctx.fillStyle = BLACK;
     canvasFitFont(
       ctx,
       signature.name,
-      48,
-      2.5,
-      1.8,
-      "Arial",
+      45,
+      2.3,
+      1.7,
+      "Inter",
       "bold"
     );
+    ctx.fillText(signature.name, center, 179);
 
-    ctx.fillText(
-      signature.name,
-      center,
-      167
-    );
-
-    // Role.
-    ctx.fillStyle = "#555555";
-
+    // Designation.
+    ctx.fillStyle = GRAY;
     canvasFitFont(
       ctx,
       signature.role,
-      48,
-      2.1,
+      45,
+      2,
       1.5,
-      "Arial",
+      "Inter",
       "normal"
     );
-
-    ctx.fillText(
-      signature.role,
-      center,
-      172
-    );
+    ctx.fillText(signature.role, center, 184);
   }
 
-  // Footer divider.
+  // Footer.
   ctx.strokeStyle = GREEN;
-  ctx.lineWidth = 0.3;
-
+  ctx.lineWidth = 0.35;
   ctx.beginPath();
-  ctx.moveTo(18, 179);
-  ctx.lineTo(279, 179);
+  ctx.moveTo(88, 191);
+  ctx.lineTo(280, 191);
   ctx.stroke();
 
-  // Footer.
-  ctx.fillStyle = "#888888";
-  ctx.font = "italic 2.1px Georgia";
-  ctx.textAlign = "center";
-
+  ctx.fillStyle = GRAY;
+  ctx.font = "2px Inter";
   ctx.fillText(
-    "FOSS CEPRN  •  College of Engineering Perumon",
-    PAGE_W / 2,
-    184
+    "FOSS CEPRN • College of Engineering Perumon",
+    184,
+    196
   );
 }
 
@@ -1717,11 +1308,24 @@ async function generateCertificatePng(params: {
 
   ctx.scale(SCALE, SCALE);
 
-  // Frame and background.
+  // Ensure Inter is loaded.
+  await document.fonts.load("400 12px Inter");
+  await document.fonts.load("700 12px Inter");
+  await document.fonts.ready;
+
+  // Frame.
   drawCanvasFrame(ctx);
 
   // Header.
   await drawCanvasHeader(ctx);
+
+  // Sidebar including QR.
+  await drawCanvasSidebar(
+    ctx,
+    formattedDate,
+    certId,
+    qrDataUrl
+  );
 
   // Main content.
   drawCanvasMainContent(
@@ -1729,13 +1333,6 @@ async function generateCertificatePng(params: {
     attendeeName,
     eventTitle,
     formattedDate
-  );
-
-  // QR.
-  await drawCanvasQr(
-    ctx,
-    qrDataUrl,
-    certId
   );
 
   // Signatures.
@@ -1832,10 +1429,22 @@ export async function generateAttendeeCertificate(
     compress: true,
   });
 
-  drawPdfFrame(doc);
+  // Register Inter fonts.
+  await registerInterFonts(doc);
 
+  // Draw certificate.
+  drawPdfFrame(doc);
   await drawPdfHeader(doc);
 
+  // Left sidebar with QR below Certificate ID.
+  drawPdfSidebar(
+    doc,
+    formattedDate,
+    certId,
+    qrDataUrl
+  );
+
+  // Main certificate content.
   drawPdfMainContent(
     doc,
     attendeeName,
@@ -1843,12 +1452,7 @@ export async function generateAttendeeCertificate(
     formattedDate
   );
 
-  drawPdfQr(
-    doc,
-    qrDataUrl,
-    certId
-  );
-
+  // Four signatures.
   await drawPdfSignatures(
     doc,
     preparedSignatures
