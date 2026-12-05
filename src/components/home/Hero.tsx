@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, GitBranch, GitPullRequest, Terminal, Sparkles, Code2, Users, HeartHandshake } from "lucide-react";
+import { ArrowRight, GitBranch, GitPullRequest, Terminal, Sparkles, Code2, Users, HeartHandshake, Award } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -55,6 +55,18 @@ export const Hero: React.FC = () => {
                 <Link to="/join">
                   <HeartHandshake className="w-4 h-4 text-foss-green" />
                   <span>Join FOSS CEPrn</span>
+                </Link>
+              </Button>
+
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="rounded-xl border-emerald-300 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 gap-2 font-semibold"
+              >
+                <Link to="/certificates">
+                  <Award className="w-4 h-4 text-foss-green" />
+                  <span>Download Certificates</span>
                 </Link>
               </Button>
             </div>

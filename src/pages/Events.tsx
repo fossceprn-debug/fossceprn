@@ -10,6 +10,8 @@ import {
   ExternalLink,
   QrCode,
   Link2,
+  Award,
+  FileText,
 } from "lucide-react";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Card, CardContent } from "@/components/ui/card";
@@ -81,6 +83,21 @@ export const Events: React.FC = () => {
             Hands-on technical bootcamps, hackathons, and collaborative open-source sessions
             hosted for students at College of Engineering Perumon.
           </p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <Button asChild size="lg" className="rounded-xl gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm">
+              <Link to="/certificates">
+                <Award className="w-4 h-4" />
+                <span>Download Certificates</span>
+              </Link>
+            </Button>
+
+            <Button asChild variant="outline" size="lg" className="rounded-xl gap-2 border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50 font-bold">
+              <Link to="/duty-leave">
+                <FileText className="w-4 h-4 text-emerald-600" />
+                <span>Download Duty Leave</span>
+              </Link>
+            </Button>
+          </div>
         </div>
       </section>
 

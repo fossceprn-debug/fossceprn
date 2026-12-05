@@ -33,7 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
 import { getEventRegistrations, checkInAttendee, updateAttendeeAttendance, updateEventAdmin } from "@/lib/adminService";
-import { resendRegistrationTicket, sendParticipantCertificate } from "@/lib/emailService";
+import { resendRegistrationTicket } from "@/lib/emailService";
 import { generateTicketPdf } from "@/lib/passGenerator";
 import { generateAttendeeCertificate, generateAllCertificatesZip } from "@/lib/certificateGenerator";
 import QRCode from "qrcode";
@@ -91,17 +91,12 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
   const [resendingEmailId, setResendingEmailId] = useState<string | null>(null);
   const [downloadingTicketId, setDownloadingTicketId] = useState<string | null>(null);
   const [generatingCertId, setGeneratingCertId] = useState<string | null>(null);
-  const [sendingCertId, setSendingCertId] = useState<string | null>(null);
-  const [bulkSendingCerts, setBulkSendingCerts] = useState(false);
   const [certModalOpen, setCertModalOpen] = useState(false);
   const [driveLinkInput, setDriveLinkInput] = useState(event?.certificate_drive_link || "");
   const [updatingDriveLink, setUpdatingDriveLink] = useState(false);
   const [actionAlert, setActionAlert] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [zipProgress, setZipProgress] = useState("");
-  const [specificEmailModalOpen, setSpecificEmailModalOpen] = useState(false);
-  const [targetAttendeeForEmail, setTargetAttendeeForEmail] = useState<EventRegistration | null>(null);
-  const [specificEmailInput, setSpecificEmailInput] = useState("");
 
   const loadRegistrations = async () => {
     if (!event) return;
@@ -237,82 +232,6 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
     }
   };
 
-  const handleOpenSendSpecificEmail = (reg: EventRegistration) => {
-    setTargetAttendeeForEmail(reg);
-    setSpecificEmailInput(reg.email || "");
-    setSpecificEmailModalOpen(true);
-  };
-
-  const handleSendCertificateToSpecificEmail = async () => {
-    if (!event || !targetAttendeeForEmail) return;
-    const reg = targetAttendeeForEmail;
-    const dest = specificEmailInput.trim();
-    if (!dest) {
-      alert("Please enter a valid recipient Gmail address.");
-      return;
-    }
-
-    if (!reg.checked_in) {
-      await updateAttendeeAttendance(reg.id, true);
-      reg.checked_in = true;
-    }
-
-    setSendingCertId(reg.id);
-    setSpecificEmailModalOpen(false);
-    setActionAlert({
-      type: "success",
-      text: `Sending certificate to ${dest}...`,
-    });
-
-    try {
-      const res = await sendParticipantCertificate(reg, event, dest);
-      if (res.success) {
-        setActionAlert({
-          type: "success",
-          text: res.details || `Certificate successfully delivered to ${dest}!`,
-        });
-        setRegistrations((prev) =>
-          prev.map((r) =>
-            r.id === reg.id
-              ? {
-                  ...r,
-                  checked_in: true,
-                  certificate_issued: true,
-                  certificate_issued_at: new Date().toISOString(),
-                  certificate_email_status: "sent",
-                  certificate_email_error: null,
-                }
-              : r
-          )
-        );
-      } else {
-        setActionAlert({
-          type: "error",
-          text: res.error || `Could not deliver certificate to ${dest}`,
-        });
-        setRegistrations((prev) =>
-          prev.map((r) =>
-            r.id === reg.id
-              ? {
-                  ...r,
-                  certificate_email_status: "failed",
-                  certificate_email_error: res.error || "Certificate delivery failed",
-                }
-              : r
-          )
-        );
-      }
-    } catch (err: any) {
-      setActionAlert({
-        type: "error",
-        text: err.message || "Failed to send certificate email.",
-      });
-    } finally {
-      setSendingCertId(null);
-      setTargetAttendeeForEmail(null);
-    }
-  };
-
   const handleDownloadAllCertificatesZip = async () => {
     if (!event) return;
     const attended = registrations.filter((r) => r.checked_in);
@@ -344,47 +263,6 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
       setDownloadingZip(false);
       setZipProgress("");
     }
-  };
-
-  const handleSendCertificateEmail = async (reg: EventRegistration) => {
-    handleOpenSendSpecificEmail(reg);
-  };
-
-  const handleSendAllCertificates = async () => {
-    if (!event) return;
-    const attended = registrations.filter((r) => r.checked_in);
-    if (attended.length === 0) {
-      alert("No attendees are marked present yet. Please mark attendance first.");
-      return;
-    }
-
-    const confirmSend = window.confirm(
-      `Send official participation certificates via email to all ${attended.length} attended participant(s)?`
-    );
-    if (!confirmSend) return;
-
-    setBulkSendingCerts(true);
-    let successCount = 0;
-    let failCount = 0;
-
-    for (const attendee of attended) {
-      try {
-        const res = await sendParticipantCertificate(attendee, event);
-        if (res.success) successCount++;
-        else failCount++;
-      } catch {
-        failCount++;
-      }
-    }
-
-    setBulkSendingCerts(false);
-    loadRegistrations();
-    setActionAlert({
-      type: successCount > 0 ? "success" : "error",
-      text: `Batch Certificate dispatch: ${successCount} sent to registered emails${
-        failCount > 0 ? `, ${failCount} failed.` : "."
-      }`,
-    });
   };
 
   const handleSaveDriveLink = async () => {
@@ -985,21 +863,20 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                   <th className="py-2.5 px-3">Class/Branch</th>
                   <th className="py-2.5 px-3">Attendance</th>
                   <th className="py-2.5 px-3">Pass Email</th>
-                  <th className="py-2.5 px-3">Certificate Email</th>
                   <th className="py-2.5 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="py-10 text-center text-slate-400">
+                    <td colSpan={7} className="py-10 text-center text-slate-400">
                       <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-600" />
                       <span>Loading attendees...</span>
                     </td>
                   </tr>
                 ) : filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-10 text-center text-slate-400">
+                    <td colSpan={7} className="py-10 text-center text-slate-400">
                       <Users className="w-6 h-6 mx-auto mb-1 text-slate-300" />
                       <p className="font-semibold text-slate-600">No registrations found</p>
                       <p className="text-[11px]">
@@ -1092,49 +969,6 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                           </button>
                         </div>
                       </td>
-                      <td className="py-2.5 px-3">
-                        <div className="flex items-center gap-1.5">
-                          {reg.certificate_email_status === "sent" ? (
-                            <span
-                              className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200"
-                              title={reg.certificate_issued_at ? `Delivered: ${new Date(reg.certificate_issued_at).toLocaleString()}` : "Delivered"}
-                            >
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              <span>Sent</span>
-                            </span>
-                          ) : reg.certificate_email_status === "failed" ? (
-                            <span
-                              className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200"
-                              title={reg.certificate_email_error || "Certificate delivery failed"}
-                            >
-                              <XCircle className="w-3 h-3 text-rose-600" />
-                              <span>Failed</span>
-                            </span>
-                          ) : reg.certificate_issued ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                              <Award className="w-3 h-3 text-emerald-600" />
-                              <span>Issued</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-200">
-                              <span>Not Sent</span>
-                            </span>
-                          )}
-
-                          <button
-                            onClick={() => handleSendCertificateEmail(reg)}
-                            disabled={sendingCertId === reg.id}
-                            className="p-1 rounded text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
-                            title={reg.certificate_issued ? "Send certificate email again" : "Send certificate email"}
-                          >
-                            {sendingCertId === reg.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
-                            ) : (
-                              <Send className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      </td>
                       <td className="py-2.5 px-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           {/* Download PDF Ticket */}
@@ -1166,28 +1000,6 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                               )}
                             </button>
                           )}
-
-                          {/* Email Certificate directly to Registered Email / Gmail */}
-                          <button
-                            onClick={() => handleSendCertificateEmail(reg)}
-                            disabled={sendingCertId === reg.id}
-                            className={`p-1.5 rounded-lg transition-colors ${
-                              reg.certificate_issued
-                                ? "text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100"
-                                : "text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50"
-                            }`}
-                            title={
-                              reg.certificate_issued
-                                ? `Certificate already issued — Click to resend email to ${reg.email}`
-                                : `Email Official Certificate to ${reg.email}`
-                            }
-                          >
-                            {sendingCertId === reg.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
-                            ) : (
-                              <Send className="w-3.5 h-3.5" />
-                            )}
-                          </button>
 
                           {/* Manual Attendance Toggle */}
                           {reg.checked_in ? (
@@ -1321,20 +1133,6 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                   </Button>
                   <Button
                     size="sm"
-                    disabled={bulkSendingCerts || totalCheckedIn === 0}
-                    onClick={handleSendAllCertificates}
-                    className="h-9 px-3.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl gap-1.5 shadow-sm"
-                    title="Send official certificates to all present attendees' registered emails"
-                  >
-                    {bulkSendingCerts ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Send className="w-3.5 h-3.5" />
-                    )}
-                    <span>Email All ({totalCheckedIn})</span>
-                  </Button>
-                  <Button
-                    size="sm"
                     disabled={totalCheckedIn === 0 || downloadingZip}
                     onClick={handleDownloadAllCertificatesZip}
                     className="h-9 px-4 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl gap-1.5 shadow-sm"
@@ -1350,96 +1148,6 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                     </span>
                   </Button>
                 </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* SUB-MODAL: SEND CERTIFICATE TO SPECIFIC GMAIL */}
-        {specificEmailModalOpen && targetAttendeeForEmail && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-fade-in">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
-                    <Send className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-extrabold text-slate-900">Send Certificate via Email</h4>
-                    <p className="text-[11px] text-slate-500">Deliver official participation PDF via Resend.</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setSpecificEmailModalOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
-                >
-                  <XCircle className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-1">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Recipient Details</span>
-                <p className="text-sm font-black text-slate-900">{targetAttendeeForEmail.full_name}</p>
-                <p className="text-xs text-slate-500 font-mono">Ticket ID: {targetAttendeeForEmail.ticket_code}</p>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-800">Target Gmail / Destination Email</label>
-                <Input
-                  type="email"
-                  placeholder="student@gmail.com"
-                  value={specificEmailInput}
-                  onChange={(e) => setSpecificEmailInput(e.target.value)}
-                  className="h-10 text-xs rounded-xl"
-                />
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setSpecificEmailInput(targetAttendeeForEmail.email || "")}
-                    className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
-                  >
-                    Registered: {targetAttendeeForEmail.email}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSpecificEmailInput("fossceprn@gmail.com")}
-                    className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold"
-                  >
-                    Verified: fossceprn@gmail.com
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-3 bg-amber-50 rounded-2xl border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
-                <strong>Resend Delivery Note:</strong> If in free sandbox mode without custom domain verification, Resend only delivers to the verified address (<code>fossceprn@gmail.com</code>). Delivering to any address routes a verified copy with all student credentials to <code>fossceprn@gmail.com</code>.
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setSpecificEmailModalOpen(false)}
-                  className="h-9 text-xs rounded-xl"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={!specificEmailInput.trim() || sendingCertId === targetAttendeeForEmail.id}
-                  onClick={handleSendCertificateToSpecificEmail}
-                  className="h-9 px-4 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl gap-1.5 shadow-sm"
-                >
-                  {sendingCertId === targetAttendeeForEmail.id ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Send className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {targetAttendeeForEmail.certificate_issued || targetAttendeeForEmail.certificate_email_status === "sent"
-                      ? "Send Certificate Again"
-                      : "Send Certificate"}
-                  </span>
-                </Button>
               </div>
             </div>
           </div>

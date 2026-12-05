@@ -8,6 +8,8 @@ import {
   ShieldCheck,
   LogOut,
   LayoutDashboard,
+  Award,
+  FileText,
 } from "lucide-react";
 import { BrandLogo } from "@/components/common/BrandLogo";
 import { Button } from "@/components/ui/button";
@@ -115,6 +117,19 @@ export const Navbar: React.FC = () => {
 
         {/* Right Action Buttons */}
         <div className="hidden lg:flex items-center gap-3">
+          {/* Public Certificate Download Button in Menubar */}
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-semibold gap-1.5"
+          >
+            <Link to="/certificates">
+              <Award className="w-4 h-4 text-emerald-600" />
+              <span>Certificate Download</span>
+            </Link>
+          </Button>
+
           {/* Dashboard button shown for Admins and ExeCom members */}
           {isPrivilegedUser && (
             <Button
@@ -191,6 +206,14 @@ export const Navbar: React.FC = () => {
 
         {/* Mobile Header Right */}
         <div className="flex items-center lg:hidden gap-2">
+          <Link
+            to="/certificates"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-full hover:bg-emerald-100 transition-colors"
+          >
+            <Award className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Certificates</span>
+          </Link>
+
           {isPrivilegedUser ? (
             <Link
               to={getDashboardUrl()}
@@ -293,6 +316,25 @@ export const Navbar: React.FC = () => {
 
             {/* Bottom Actions */}
             <div className="pt-2 border-t border-slate-100 flex flex-col gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
+                <Link
+                  to="/certificates"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-[11px] hover:bg-emerald-100 transition-colors"
+                >
+                  <Award className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Certificates</span>
+                </Link>
+                <Link
+                  to="/duty-leave"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-[11px] hover:bg-slate-100 transition-colors"
+                >
+                  <FileText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Duty Leave</span>
+                </Link>
+              </div>
+
               <Button
                 asChild
                 size="sm"

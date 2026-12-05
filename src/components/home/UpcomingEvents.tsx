@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, MapPin, ArrowRight, Clock, CalendarDays } from "lucide-react";
+import { Calendar, MapPin, ArrowRight, Clock, CalendarDays, Award, FileText } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -63,12 +63,28 @@ export const UpcomingEvents: React.FC = () => {
             </p>
           </div>
 
-          <Button asChild variant="outline" className="self-start sm:self-auto gap-2">
-            <Link to="/events">
-              <span>View All Events</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <Button asChild variant="outline" className="gap-2 border-emerald-300 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100">
+              <Link to="/certificates">
+                <Award className="w-4 h-4 text-emerald-600" />
+                <span>Certificates</span>
+              </Link>
+            </Button>
+
+            <Button asChild variant="outline" className="gap-2">
+              <Link to="/duty-leave">
+                <FileText className="w-4 h-4 text-emerald-600" />
+                <span>Duty Leave</span>
+              </Link>
+            </Button>
+
+            <Button asChild variant="outline" className="gap-2">
+              <Link to="/events">
+                <span>View All Events</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </Button>
+          </div>
         </div>
 
         {/* Loading State */}
