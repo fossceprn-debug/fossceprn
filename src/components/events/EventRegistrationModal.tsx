@@ -16,6 +16,7 @@ import {
   Loader2,
   Ticket,
   MessageCircle,
+  Hash,
 } from "lucide-react";
 
 import {
@@ -50,6 +51,10 @@ interface EventRegistrationModalProps {
   event: EventItem;
 }
 
+const DEPARTMENT_OPTIONS = ["CSE", "AI", "ECS", "EC", "ME", "EEE"] as const;
+const SEMESTER_OPTIONS = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"] as const;
+const DIVISION_OPTIONS = ["A", "B"] as const;
+
 export const EventRegistrationModal: React.FC<
   EventRegistrationModalProps
 > = ({ isOpen, onClose, event }) => {
@@ -67,11 +72,14 @@ export const EventRegistrationModal: React.FC<
   const [emailError, setEmailError] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
-  // Registration fields
+  // Mandatory Registration Fields
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [classSemester, setClassSemester] = useState("");
+  const [department, setDepartment] = useState("");
+  const [semester, setSemester] = useState("");
+  const [division, setDivision] = useState("");
+  const [rollNo, setRollNo] = useState("");
 
   // Dynamic question responses
   const [customResponses, setCustomResponses] = useState<
@@ -101,7 +109,10 @@ export const EventRegistrationModal: React.FC<
       setFullName("");
       setEmail("");
       setPhone("");
-      setClassSemester("");
+      setDepartment("");
+      setSemester("");
+      setDivision("");
+      setRollNo("");
       setCustomResponses({});
       setRegistration(null);
       setQrDataUrl("");
@@ -162,8 +173,28 @@ export const EventRegistrationModal: React.FC<
     e.preventDefault();
     setErrorMessage("");
 
-    if (!fullName.trim() || !email.trim() || !phone.trim() || !classSemester.trim()) {
-      setErrorMessage("Please complete all required fields.");
+    if (!fullName.trim() || !email.trim() || !phone.trim()) {
+      setErrorMessage("Please enter Student Name, Email Address, and Phone / WhatsApp.");
+      return;
+    }
+
+    if (!department) {
+      setErrorMessage("Please select your Department (CSE, AI, ECS, EC, ME, or EEE).");
+      return;
+    }
+
+    if (!semester) {
+      setErrorMessage("Please select your Semester (S1–S8).");
+      return;
+    }
+
+    if (!division) {
+      setErrorMessage("Please select your Division (A or B).");
+      return;
+    }
+
+    if (!rollNo.trim()) {
+      setErrorMessage("Please enter your Roll No.");
       return;
     }
 
@@ -186,13 +217,20 @@ export const EventRegistrationModal: React.FC<
     setSubmitting(true);
 
     try {
+      const composedClassSemester = `${semester} ${department} ${division}`;
       const res = await registerForEvent({
         event_id: event.id,
         full_name: fullName,
         email,
         phone,
-        class_semester: classSemester,
-        responses: customResponses,
+        class_semester: composedClassSemester,
+        responses: {
+          ...customResponses,
+          Department: department,
+          Semester: semester,
+          Division: division,
+          "Roll No": rollNo.trim(),
+        },
       });
 
       if (res.error) {
@@ -448,7 +486,7 @@ export const EventRegistrationModal: React.FC<
 
                 <div>
                   <label className="block text-xs font-bold mb-1.5">
-                    Full Name *
+                    Student Name <span className="text-rose-500">*</span>
                   </label>
 
                   <div className="relative">
@@ -456,7 +494,7 @@ export const EventRegistrationModal: React.FC<
 
                     <Input
                       required
-                      placeholder="Enter your full name"
+                      placeholder="Enter student full name"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       className="pl-9 h-11 rounded-xl"
@@ -468,7 +506,7 @@ export const EventRegistrationModal: React.FC<
 
                   <div>
                     <label className="block text-xs font-bold mb-1.5">
-                      Email Address *
+                      Email Address <span className="text-rose-500">*</span>
                     </label>
 
                     <div className="relative">
@@ -487,7 +525,7 @@ export const EventRegistrationModal: React.FC<
 
                   <div>
                     <label className="block text-xs font-bold mb-1.5">
-                      Phone / WhatsApp *
+                      Phone / WhatsApp <span className="text-rose-500">*</span>
                     </label>
 
                     <div className="relative">
@@ -506,19 +544,75 @@ export const EventRegistrationModal: React.FC<
 
                 </div>
 
+                {/* Mandatory Academic Details (Department, Semester, Division, Roll No) */}
+                {([
+                  {
+                    label: "Department",
+                    options: DEPARTMENT_OPTIONS,
+                    value: department,
+                    onChange: setDepartment,
+                    colsClass: "grid-cols-3 sm:grid-cols-6",
+                  },
+                  {
+                    label: "Semester",
+                    options: SEMESTER_OPTIONS,
+                    value: semester,
+                    onChange: setSemester,
+                    colsClass: "grid-cols-4 sm:grid-cols-8",
+                  },
+                  {
+                    label: "Division",
+                    options: DIVISION_OPTIONS,
+                    value: division,
+                    onChange: setDivision,
+                    colsClass: "grid-cols-2 max-w-[220px]",
+                  },
+                ] as const).map((mcq) => (
+                  <div key={mcq.label}>
+                    <label className="block text-xs font-bold mb-1.5">
+                      {mcq.label} <span className="text-rose-500">*</span>
+                    </label>
+                    <div
+                      role="radiogroup"
+                      aria-label={mcq.label}
+                      className={`grid ${mcq.colsClass} gap-2`}
+                    >
+                      {mcq.options.map((opt) => {
+                        const selected = mcq.value === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => mcq.onChange(opt)}
+                            className={`h-10 rounded-xl border text-xs font-bold transition-all ${
+                              selected
+                                ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                                : "bg-white text-slate-700 border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40"
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+
                 <div>
                   <label className="block text-xs font-bold mb-1.5">
-                    Class / Semester & Branch *
+                    Roll No <span className="text-rose-500">*</span>
                   </label>
 
                   <div className="relative">
-                    <GraduationCap className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
 
                     <Input
                       required
-                      placeholder="S5 Computer Science & Engineering"
-                      value={classSemester}
-                      onChange={(e) => setClassSemester(e.target.value)}
+                      placeholder="Enter your class roll number (e.g. 24)"
+                      value={rollNo}
+                      onChange={(e) => setRollNo(e.target.value)}
                       className="pl-9 h-11 rounded-xl"
                     />
                   </div>
@@ -1007,6 +1101,9 @@ export const EventRegistrationModal: React.FC<
 
                     <p className="text-[10px] text-slate-500 mt-1">
                       {registration?.class_semester}
+                      {registration?.responses?.["Roll No"]
+                        ? ` · Roll No: ${registration.responses["Roll No"]}`
+                        : ""}
                     </p>
 
                   </div>

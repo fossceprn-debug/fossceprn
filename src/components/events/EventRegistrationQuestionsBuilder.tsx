@@ -65,7 +65,15 @@ export const EventRegistrationQuestionsBuilder: React.FC<EventRegistrationQuesti
           <span>Default Pre-Configured Questions (Always Collected)</span>
         </span>
         <div className="flex flex-wrap gap-1.5">
-          {["Full Name", "Email Address", "Phone / WhatsApp", "Class, Semester & Branch"].map(
+          {[
+            "Student Name *",
+            "Email Address *",
+            "Phone / WhatsApp *",
+            "Department (CSE, AI, ECS, EC, ME, EEE) *",
+            "Semester (S1–S8) *",
+            "Division (A / B) *",
+            "Roll No *",
+          ].map(
             (field, i) => (
               <span
                 key={i}
