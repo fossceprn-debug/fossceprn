@@ -15,6 +15,9 @@ import {
   Calendar,
   BookOpen,
   Users,
+  UserPlus,
+  Plus,
+  X,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -91,7 +94,16 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
 
-  const loadAttendedStudents = async (evt: EventItem | null) => {
+  // Manual Student Addition States
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newStudentName, setNewStudentName] = useState("");
+  const [newStudentDept, setNewStudentDept] = useState<string>("CSE");
+  const [newStudentSem, setNewStudentSem] = useState<string>("S5");
+  const [newStudentDiv, setNewStudentDiv] = useState<string>("A");
+  const [newStudentRoll, setNewStudentRoll] = useState("");
+  const [newStudentPeriodOverride, setNewStudentPeriodOverride] = useState("");
+
+  const loadAttendedStudents = async (evt: EventItem | null, preserveManual = false) => {
     if (!evt) {
       setStudents([]);
       setTotalRegistered(0);
@@ -102,8 +114,15 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
     try {
       const regs = await getEventRegistrations(evt.id);
       setTotalRegistered(regs.length);
-      const attended = regs.filter((r) => r.checked_in);
-      setStudents(attended.map(parseStudentFromRegistration));
+      const attended = regs.filter((r) => r.checked_in).map(parseStudentFromRegistration);
+      if (preserveManual) {
+        setStudents((prev) => [
+          ...attended,
+          ...prev.filter((s) => s.registrationId.startsWith("manual_")),
+        ]);
+      } else {
+        setStudents(attended);
+      }
     } catch (err: any) {
       console.error("Failed to load attendees for duty leave:", err);
       setAlert({ type: "error", text: err?.message || "Failed to load event attendees." });
@@ -164,6 +183,41 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
 
   const handleRestoreAll = () => {
     setStudents((prev) => prev.map((s) => ({ ...s, included: true })));
+  };
+
+  const handleAddManualStudent = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = newStudentName.trim();
+    if (!cleanName) {
+      setAlert({ type: "error", text: "Please enter the student's name before adding." });
+      return;
+    }
+    const cleanDept = newStudentDept.trim().toUpperCase() || "Unassigned";
+    const cleanSem = newStudentSem.trim().toUpperCase() || "Unassigned";
+    const cleanDiv = newStudentDiv.trim().toUpperCase();
+    const cleanRoll = newStudentRoll.trim();
+
+    const newEntry: DutyLeaveStudent = {
+      registrationId: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name: cleanName,
+      email: "",
+      department: cleanDept,
+      semester: cleanSem,
+      division: cleanDiv,
+      rollNo: cleanRoll,
+      rawClassSemester: "",
+      customDateSubjectPeriod: newStudentPeriodOverride.trim() || undefined,
+      included: true,
+    };
+
+    setStudents((prev) => [...prev, newEntry]);
+    setNewStudentName("");
+    setNewStudentRoll("");
+    setNewStudentPeriodOverride("");
+    setAlert({
+      type: "success",
+      text: `Added ${cleanName} to ${cleanSem} ${cleanDept}${cleanDiv ? ` ${cleanDiv}` : ""}.`,
+    });
   };
 
   const triggerDownload = (blob: Blob, filename: string) => {
@@ -306,12 +360,28 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
             <Button
               variant="outline"
               size="sm"
-              onClick={() => loadAttendedStudents(selectedEvent)}
+              onClick={() => loadAttendedStudents(selectedEvent, true)}
               disabled={loading || !selectedEvent}
               className="h-9 px-3 text-xs gap-1.5 border-slate-200"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant={showAddForm ? "default" : "outline"}
+              size="sm"
+              onClick={() => setShowAddForm((prev) => !prev)}
+              disabled={!selectedEvent}
+              className={`h-9 px-3 text-xs font-bold gap-1.5 ${
+                showAddForm
+                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                  : "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+              }`}
+            >
+              {showAddForm ? <X className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
+              <span>{showAddForm ? "Close Add Form" : "Add Student"}</span>
             </Button>
           </div>
         </div>
@@ -506,6 +576,119 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
         </div>
       </Card>
 
+      {/* Manual Add Additional Student Form */}
+      {showAddForm && (
+        <Card className="p-4 border border-emerald-200 bg-emerald-50/40 rounded-2xl shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-emerald-700" />
+              <h3 className="text-xs font-bold text-slate-900">
+                Add Additional Student to Duty Leave
+              </h3>
+              <span className="text-[11px] text-slate-500 hidden sm:inline">
+                (Volunteers, coordinators, or offline attendees)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="p-1 text-slate-400 hover:text-slate-700 rounded"
+              title="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleAddManualStudent} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+            <div className="sm:col-span-3 space-y-1">
+              <label className="text-[11px] font-bold text-slate-700">Student Name *</label>
+              <Input
+                required
+                value={newStudentName}
+                onChange={(e) => setNewStudentName(e.target.value)}
+                placeholder="Enter full name"
+                className="h-9 text-xs bg-white rounded-xl border-slate-200"
+              />
+            </div>
+
+            <div className="sm:col-span-2 space-y-1">
+              <label className="text-[11px] font-bold text-slate-700">Department *</label>
+              <select
+                value={DUTY_LEAVE_DEPARTMENTS.includes(newStudentDept as any) ? newStudentDept : "__custom__"}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === "__custom__") {
+                    const custom = window.prompt("Enter Department code:", newStudentDept);
+                    if (custom !== null && custom.trim()) {
+                      setNewStudentDept(custom.trim().toUpperCase());
+                    }
+                  } else {
+                    setNewStudentDept(val);
+                  }
+                }}
+                className="h-9 w-full px-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-800"
+              >
+                {DUTY_LEAVE_DEPARTMENTS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+                <option value="__custom__">
+                  {DUTY_LEAVE_DEPARTMENTS.includes(newStudentDept as any) ? "Custom..." : newStudentDept}
+                </option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-2 space-y-1">
+              <label className="text-[11px] font-bold text-slate-700">Semester *</label>
+              <select
+                value={newStudentSem}
+                onChange={(e) => setNewStudentSem(e.target.value)}
+                className="h-9 w-full px-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-800"
+              >
+                {DUTY_LEAVE_SEMESTERS.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="sm:col-span-1 space-y-1">
+              <label className="text-[11px] font-bold text-slate-700">Division</label>
+              <Input
+                value={newStudentDiv}
+                onChange={(e) => setNewStudentDiv(e.target.value.toUpperCase())}
+                placeholder="A / B"
+                maxLength={4}
+                className="h-9 text-xs text-center font-semibold bg-white rounded-xl border-slate-200"
+              />
+            </div>
+
+            <div className="sm:col-span-1 space-y-1">
+              <label className="text-[11px] font-bold text-slate-700">Roll No</label>
+              <Input
+                value={newStudentRoll}
+                onChange={(e) => setNewStudentRoll(e.target.value)}
+                placeholder="Roll"
+                className="h-9 text-xs text-center font-mono bg-white rounded-xl border-slate-200"
+              />
+            </div>
+
+            <div className="sm:col-span-3 flex items-center gap-2">
+              <Button
+                type="submit"
+                size="sm"
+                className="w-full h-9 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Name</span>
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
       {/* Notice for Unassigned Department/Semester */}
       {unassignedCount > 0 && (
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
@@ -533,6 +716,17 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
             Duty leave forms are generated automatically from students whose attendance has been marked as{" "}
             <strong>Present</strong> via QR Scanner or Participants List ({totalRegistered} registered so far).
           </p>
+          <div className="pt-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setShowAddForm(true)}
+              className="h-8 px-3.5 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Add Student Manually</span>
+            </Button>
+          </div>
         </Card>
       ) : (
         /* Grouped Department + Semester + Division Cards */
@@ -620,11 +814,15 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
                                 }
                                 className="h-8 text-xs font-semibold text-slate-900 border-slate-200 rounded-lg"
                               />
-                              {student.rawClassSemester && (
+                              {student.rawClassSemester ? (
                                 <span className="text-[10px] text-slate-400 block mt-0.5 truncate max-w-[200px]">
                                   Reg class: {student.rawClassSemester}
                                 </span>
-                              )}
+                              ) : student.registrationId.startsWith("manual_") ? (
+                                <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5">
+                                  Added manually
+                                </span>
+                              ) : null}
                             </td>
                             <td className="py-2 px-2.5">
                               <select
