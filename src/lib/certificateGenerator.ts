@@ -429,7 +429,7 @@ function drawWrappedPdfText(
   return y + lines.length * lineHeight;
 }
 
-let cachedInterFontsPromise: Promise<{ regular: string; bold: string }> | null = null;
+let cachedInterFontsPromise: Promise<{ regular: string; bold: string; black: string }> | null = null;
 
 async function registerInterFonts(doc: jsPDF) {
   async function loadFont(url: string): Promise<string> {
@@ -450,19 +450,24 @@ async function registerInterFonts(doc: jsPDF) {
     cachedInterFontsPromise = Promise.all([
       loadFont("/fonts/Inter-Regular.ttf"),
       loadFont("/fonts/Inter-Bold.ttf"),
-    ]).then(([regular, bold]) => ({ regular, bold })).catch((err) => {
-      cachedInterFontsPromise = null;
-      throw err;
-    });
+      loadFont("/fonts/Inter-Black.ttf"),
+    ])
+      .then(([regular, bold, black]) => ({ regular, bold, black }))
+      .catch((err) => {
+        cachedInterFontsPromise = null;
+        throw err;
+      });
   }
 
-  const { regular, bold } = await cachedInterFontsPromise;
+  const { regular, bold, black } = await cachedInterFontsPromise;
 
   doc.addFileToVFS("Inter-Regular.ttf", regular);
   doc.addFileToVFS("Inter-Bold.ttf", bold);
+  doc.addFileToVFS("Inter-Black.ttf", black);
 
   doc.addFont("Inter-Regular.ttf", "Inter", "normal");
   doc.addFont("Inter-Bold.ttf", "Inter", "bold");
+  doc.addFont("Inter-Black.ttf", "InterBlack", "normal");
 }
 
 // ============================================================================
@@ -562,33 +567,35 @@ function drawPdfFrame(doc: jsPDF) {
 // ============================================================================
 
 async function drawPdfHeader(doc: jsPDF) {
-  // Dual logos centered side-by-side
-  const logoW = 19.8;
-  const logoH = 15.3;
-  const logoGap = 6.6;
-  const startX = MAIN_CENTER_X - logoW - logoGap / 2;
+  // Dual logos centered side-by-side (enlarged and optically balanced)
+  const crestW = 27;
+  const fossW = 42;
+  const logoH = 21;
+  const logoGap = 7;
+  const totalLogosW = crestW + logoGap + fossW;
+  const startX = MAIN_CENTER_X - totalLogosW / 2;
 
-  await addPdfImage(doc, crestLogoBase64, startX, 14.5, logoW, logoH);
-  await addPdfImage(doc, fossClubLogoBase64, startX + logoW + logoGap, 14.5, logoW, logoH);
+  await addPdfImage(doc, crestLogoBase64, startX, 10, crestW, logoH);
+  await addPdfImage(doc, fossClubLogoBase64, startX + crestW + logoGap, 10, fossW, logoH);
 
   // Organization label
-  doc.setFont("Inter", "bold");
-  doc.setFontSize(8.8);
+  doc.setFont("InterBlack", "normal");
+  doc.setFontSize(9.2);
   doc.setTextColor(8, 122, 80);
   doc.text(
     "FOSS CEPRN | COLLEGE OF ENGINEERING PERUMON",
     MAIN_CENTER_X,
-    35.5,
+    37,
     { align: "center" }
   );
 
   // Header divider line with center circle dot
   doc.setDrawColor(22, 153, 104);
-  doc.setLineWidth(0.53);
-  doc.line(MAIN_LEFT, 40.5, MAIN_RIGHT, 40.5);
+  doc.setLineWidth(0.58);
+  doc.line(MAIN_LEFT, 42, MAIN_RIGHT, 42);
 
   doc.setFillColor(22, 153, 104);
-  doc.circle(MAIN_CENTER_X, 40.5, 1.2, "F");
+  doc.circle(MAIN_CENTER_X, 42, 1.3, "F");
 }
 
 // ============================================================================
@@ -678,51 +685,51 @@ function drawPdfMainContent(
   eventTitle: string,
   formattedDate: string
 ) {
-  // Single-line bold title
-  doc.setFont("Inter", "bold");
+  // Single-line heavy black title
+  doc.setFont("InterBlack", "normal");
   doc.setTextColor(8, 122, 80);
-  fitText(doc, "CERTIFICATE OF PARTICIPATION", MAIN_CONTENT_W, 25.5, 16);
-  doc.text("CERTIFICATE OF PARTICIPATION", MAIN_CENTER_X, 57, { align: "center" });
+  fitText(doc, "CERTIFICATE OF PARTICIPATION", MAIN_CONTENT_W, 27.5, 17);
+  doc.text("CERTIFICATE OF PARTICIPATION", MAIN_CENTER_X, 58.5, { align: "center" });
 
   // Subtitle
   doc.setFont("Inter", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(120, 135, 126);
-  doc.text("THIS CERTIFICATE IS PROUDLY PRESENTED TO", MAIN_CENTER_X, 68, { align: "center" });
+  doc.setFontSize(10.2);
+  doc.setTextColor(115, 130, 121);
+  doc.text("THIS CERTIFICATE IS PROUDLY PRESENTED TO", MAIN_CENTER_X, 69.5, { align: "center" });
 
-  // Participant name
-  doc.setFont("Inter", "bold");
+  // Participant name (900 Black weight, extra prominent)
+  doc.setFont("InterBlack", "normal");
   doc.setTextColor(8, 109, 73);
-  fitText(doc, attendeeName, MAIN_CONTENT_W, 25, 14);
-  doc.text(attendeeName, MAIN_CENTER_X, 83, { align: "center" });
+  fitText(doc, attendeeName, MAIN_CONTENT_W, 28, 15);
+  doc.text(attendeeName, MAIN_CENTER_X, 85, { align: "center" });
 
-  // Name underline (fixed centered bar matching .name-line 220px = 58.2mm)
-  const lineHalf = 29.1;
+  // Name underline (fixed centered bar)
+  const lineHalf = 34;
   doc.setDrawColor(20, 150, 102);
-  doc.setLineWidth(0.8);
-  doc.line(MAIN_CENTER_X - lineHalf, 88.5, MAIN_CENTER_X + lineHalf, 88.5);
+  doc.setLineWidth(0.9);
+  doc.line(MAIN_CENTER_X - lineHalf, 90, MAIN_CENTER_X + lineHalf, 90);
 
   // Description
   doc.setFont("Inter", "bold");
-  doc.setFontSize(11.5);
+  doc.setFontSize(11.8);
   doc.setTextColor(52, 72, 60);
-  doc.text("IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN", MAIN_CENTER_X, 98.5, { align: "center" });
+  doc.text("IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN", MAIN_CENTER_X, 100, { align: "center" });
 
-  // Event title
-  doc.setFont("Inter", "bold");
+  // Event title (900 Black weight)
+  doc.setFont("InterBlack", "normal");
   doc.setTextColor(8, 122, 80);
-  fitText(doc, eventTitle, MAIN_CONTENT_W, 18.5, 11);
+  fitText(doc, eventTitle, MAIN_CONTENT_W, 19.5, 12);
   const eventLines = doc.splitTextToSize(eventTitle, MAIN_CONTENT_W);
-  doc.text(eventLines, MAIN_CENTER_X, 109, { align: "center", lineHeightFactor: 1.25 });
+  doc.text(eventLines, MAIN_CENTER_X, 110.5, { align: "center", lineHeightFactor: 1.25 });
 
   // Organization and date sentence
-  const eventBottom = 109 + eventLines.length * 7;
-  doc.setFont("Inter", "normal");
-  doc.setFontSize(10.5);
+  const eventBottom = 110.5 + eventLines.length * 7.2;
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(10.4);
   doc.setTextColor(82, 102, 90);
   const description = `Organized by FOSS CEPRN, College of Engineering Perumon, conducted on ${formattedDate}.`;
   const descriptionLines = doc.splitTextToSize(description, 178);
-  const orgY = Math.min(126, eventBottom + 2);
+  const orgY = Math.min(127.5, eventBottom + 2.5);
   doc.text(descriptionLines, MAIN_CENTER_X, orgY, { align: "center", lineHeightFactor: 1.35 });
 
   // Appreciation text
@@ -734,7 +741,7 @@ function drawPdfMainContent(
     "With appreciation for their enthusiasm, learning and contribution to the open-source community.",
     175
   );
-  doc.text(appLines, MAIN_CENTER_X, Math.min(138, orgBottom + 3.5), {
+  doc.text(appLines, MAIN_CENTER_X, Math.min(139, orgBottom + 3.5), {
     align: "center",
     lineHeightFactor: 1.35,
   });
@@ -966,35 +973,37 @@ async function drawCanvasHeader(ctx: CanvasRenderingContext2D) {
   const crest = await loadImage(crestLogoBase64);
   const foss = await loadImage(fossClubLogoBase64);
 
-  const logoW = 19.8;
-  const logoH = 15.3;
-  const logoGap = 6.6;
-  const startX = MAIN_CENTER_X - logoW - logoGap / 2;
+  const crestW = 27;
+  const fossW = 42;
+  const logoH = 21;
+  const logoGap = 7;
+  const totalLogosW = crestW + logoGap + fossW;
+  const startX = MAIN_CENTER_X - totalLogosW / 2;
 
-  drawCanvasImage(ctx, crest, startX, 14.5, logoW, logoH);
-  drawCanvasImage(ctx, foss, startX + logoW + logoGap, 14.5, logoW, logoH);
+  drawCanvasImage(ctx, crest, startX, 10, crestW, logoH);
+  drawCanvasImage(ctx, foss, startX + crestW + logoGap, 10, fossW, logoH);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = GREEN;
-  ctx.font = "bold 3.1px Inter";
+  ctx.font = "900 3.25px Inter";
 
   ctx.fillText(
     "FOSS CEPRN | COLLEGE OF ENGINEERING PERUMON",
     MAIN_CENTER_X,
-    35.5
+    37
   );
 
   ctx.strokeStyle = BRIGHT_GREEN;
-  ctx.lineWidth = 0.53;
+  ctx.lineWidth = 0.58;
   ctx.beginPath();
-  ctx.moveTo(MAIN_LEFT, 40.5);
-  ctx.lineTo(MAIN_RIGHT, 40.5);
+  ctx.moveTo(MAIN_LEFT, 42);
+  ctx.lineTo(MAIN_RIGHT, 42);
   ctx.stroke();
 
   ctx.fillStyle = BRIGHT_GREEN;
   ctx.beginPath();
-  ctx.arc(MAIN_CENTER_X, 40.5, 1.2, 0, Math.PI * 2);
+  ctx.arc(MAIN_CENTER_X, 42, 1.3, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -1089,69 +1098,69 @@ function drawCanvasMainContent(
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
 
-  // Main heading (single centered line).
+  // Main heading (single centered line, 900 Black weight).
   ctx.fillStyle = GREEN;
   canvasFitFont(
     ctx,
     "CERTIFICATE OF PARTICIPATION",
     MAIN_CONTENT_W,
-    9,
-    5.6,
+    9.7,
+    6,
     "Inter",
-    "bold"
+    "900"
   );
-  ctx.fillText("CERTIFICATE OF PARTICIPATION", MAIN_CENTER_X, 57);
+  ctx.fillText("CERTIFICATE OF PARTICIPATION", MAIN_CENTER_X, 58.5);
 
   // Subtitle.
   ctx.fillStyle = GRAY;
-  ctx.font = "bold 3.5px Inter";
-  ctx.fillText("THIS CERTIFICATE IS PROUDLY PRESENTED TO", MAIN_CENTER_X, 68);
+  ctx.font = "bold 3.6px Inter";
+  ctx.fillText("THIS CERTIFICATE IS PROUDLY PRESENTED TO", MAIN_CENTER_X, 69.5);
 
-  // Recipient.
+  // Recipient (900 Black weight).
   ctx.fillStyle = NAME_GREEN;
   canvasFitFont(
     ctx,
     attendeeName,
     MAIN_CONTENT_W,
-    8.8,
-    5,
+    9.8,
+    5.3,
     "Inter",
-    "bold"
+    "900"
   );
-  ctx.fillText(attendeeName, MAIN_CENTER_X, 83);
+  ctx.fillText(attendeeName, MAIN_CENTER_X, 85);
 
-  // Centered name underline (220px = 58.2mm).
-  const lineHalf = 29.1;
+  // Centered name underline.
+  const lineHalf = 34;
   ctx.strokeStyle = "#149666";
-  ctx.lineWidth = 0.8;
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
-  ctx.moveTo(MAIN_CENTER_X - lineHalf, 88.5);
-  ctx.lineTo(MAIN_CENTER_X + lineHalf, 88.5);
+  ctx.moveTo(MAIN_CENTER_X - lineHalf, 90);
+  ctx.lineTo(MAIN_CENTER_X + lineHalf, 90);
   ctx.stroke();
 
   // Description.
   ctx.fillStyle = DARK;
-  ctx.font = "bold 4.05px Inter";
+  ctx.font = "bold 4.15px Inter";
   ctx.fillText(
     "IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN",
     MAIN_CENTER_X,
-    98.5
+    100
   );
 
-  // Event title.
+  // Event title (900 Black weight).
   ctx.fillStyle = GREEN;
   canvasFitFont(
     ctx,
     eventTitle,
     MAIN_CONTENT_W,
-    6.5,
-    3.9,
+    6.85,
+    4.2,
     "Inter",
-    "bold"
+    "900"
   );
   const eventLines = canvasWrap(ctx, eventTitle, MAIN_CONTENT_W);
-  const eventY = 109;
-  const eventLineHeight = 7;
+  const eventY = 110.5;
+  const eventLineHeight = 7.2;
   eventLines.forEach((line, i) => {
     ctx.fillText(line, MAIN_CENTER_X, eventY + i * eventLineHeight);
   });
@@ -1159,10 +1168,10 @@ function drawCanvasMainContent(
   // Organization sentence.
   const eventBottom = eventY + eventLines.length * eventLineHeight;
   ctx.fillStyle = SUBTEXT;
-  ctx.font = "3.7px Inter";
+  ctx.font = "bold 3.65px Inter";
   const description = `Organized by FOSS CEPRN, College of Engineering Perumon, conducted on ${formattedDate}.`;
   const descriptionLines = canvasWrap(ctx, description, 178);
-  const orgY = Math.min(126, eventBottom + 2);
+  const orgY = Math.min(127.5, eventBottom + 2.5);
   descriptionLines.forEach((line, i) => {
     ctx.fillText(line, MAIN_CENTER_X, orgY + i * 5);
   });
@@ -1176,7 +1185,7 @@ function drawCanvasMainContent(
     "With appreciation for their enthusiasm, learning and contribution to the open-source community.",
     175
   );
-  const appY = Math.min(138, orgBottom + 3.5);
+  const appY = Math.min(139, orgBottom + 3.5);
   appLines.forEach((line, i) => {
     ctx.fillText(line, MAIN_CENTER_X, appY + i * 4.6);
   });
@@ -1279,9 +1288,10 @@ async function generateCertificatePng(params: {
 
   ctx.scale(SCALE, SCALE);
 
-  // Ensure Inter is loaded.
+  // Ensure Inter (400, 700, 900) is loaded.
   await document.fonts.load("400 12px Inter");
   await document.fonts.load("700 12px Inter");
+  await document.fonts.load("900 12px Inter");
   await document.fonts.ready;
 
   // Frame.
