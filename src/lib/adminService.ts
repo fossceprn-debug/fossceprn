@@ -5,6 +5,12 @@ import {
   getMembershipOpenStatus,
   normalizeEmail as credNormalizeEmail,
 } from "@/lib/credentialsService";
+import {
+  PUBLIC_RELEASE_QUESTION_ID,
+  extractPublicReleaseConfig,
+  mergePublicReleaseIntoQuestions,
+  type PublicReleaseConfig,
+} from "./publicRelease";
 import type {
   Profile,
   ExecomMember,
@@ -910,11 +916,35 @@ export async function createEventAdmin(event: Partial<EventItem>): Promise<Event
 }
 
 export async function updateEventAdmin(id: string, updates: Partial<EventItem>): Promise<EventItem> {
+  const cached = getStoredEvents();
+  const existing = cached.find((e) => e.id === id);
+
+  // Preserve internal metadata entries (__whatsapp_link__, __public_release__) if a form saves user questions only
+  let mergedUpdates: Partial<EventItem> = { ...updates };
+  if (Array.isArray(updates.registration_questions) && existing?.registration_questions) {
+    const incomingIds = new Set(
+      updates.registration_questions.map((q: any) => q?.id).filter(Boolean)
+    );
+    const preservedMeta = existing.registration_questions.filter(
+      (q: any) =>
+        q &&
+        String(q.id || "").startsWith("__") &&
+        !incomingIds.has(q.id) &&
+        (q.id !== "__whatsapp_link__" || updates.whatsapp_group_link === undefined)
+    );
+    if (preservedMeta.length > 0) {
+      mergedUpdates.registration_questions = [
+        ...updates.registration_questions,
+        ...preservedMeta,
+      ];
+    }
+  }
+
   let updatedEvent: EventItem | null = null;
 
   if (isSupabaseConfigured) {
     try {
-      const sanitizedUpdates = sanitizeEventPayload(updates);
+      const sanitizedUpdates = sanitizeEventPayload(mergedUpdates);
       const { data, error } = await supabase
         .from("events")
         .update(sanitizedUpdates)
@@ -932,12 +962,10 @@ export async function updateEventAdmin(id: string, updates: Partial<EventItem>):
     }
   }
 
-  const cached = getStoredEvents();
-  const existing = cached.find((e) => e.id === id);
   if (!updatedEvent) {
     updatedEvent = {
       ...(existing || ({} as EventItem)),
-      ...updates,
+      ...mergedUpdates,
       id,
     } as EventItem;
   }
@@ -950,6 +978,27 @@ export async function updateEventAdmin(id: string, updates: Partial<EventItem>):
 
   logActivity("Updated Event", "event", id, { title: updatedEvent?.title }).catch(() => {});
   return updatedEvent!;
+}
+
+/**
+ * Updates public Certificate / Duty Leave visibility and approved Duty Leave snapshot on an event.
+ */
+export async function updateEventPublicRelease(
+  evt: EventItem,
+  patch: Partial<PublicReleaseConfig>
+): Promise<EventItem> {
+  const current = extractPublicReleaseConfig(evt);
+  const nextConfig: PublicReleaseConfig = {
+    ...current,
+    ...patch,
+  };
+  const nextQuestions = mergePublicReleaseIntoQuestions(
+    evt.registration_questions,
+    nextConfig
+  );
+  return await updateEventAdmin(evt.id, {
+    registration_questions: nextQuestions,
+  });
 }
 
 export async function deleteEventAdmin(id: string): Promise<void> {

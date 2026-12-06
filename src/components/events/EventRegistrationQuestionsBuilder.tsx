@@ -2,6 +2,7 @@ import React from "react";
 import { Plus, Trash2, HelpCircle, Check, ListPlus, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { filterUserQuestions } from "@/lib/publicRelease";
 import type { RegistrationQuestion, QuestionType } from "@/types";
 
 interface EventRegistrationQuestionsBuilderProps {
@@ -13,6 +14,13 @@ export const EventRegistrationQuestionsBuilder: React.FC<EventRegistrationQuesti
   questions,
   onChange,
 }) => {
+  const userQuestions = filterUserQuestions(questions);
+  const metaQuestions = (questions || []).filter((q) => q && String(q.id || "").startsWith("__"));
+
+  const emitChange = (nextUserQuestions: RegistrationQuestion[]) => {
+    onChange([...nextUserQuestions, ...metaQuestions]);
+  };
+
   const handleAddQuestion = () => {
     const newQ: RegistrationQuestion = {
       id: `q_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -21,17 +29,17 @@ export const EventRegistrationQuestionsBuilder: React.FC<EventRegistrationQuesti
       required: false,
       placeholder: "",
     };
-    onChange([...questions, newQ]);
+    emitChange([...userQuestions, newQ]);
   };
 
   const handleUpdateQuestion = (id: string, updates: Partial<RegistrationQuestion>) => {
-    onChange(
-      questions.map((q) => (q.id === id ? { ...q, ...updates } : q))
+    emitChange(
+      userQuestions.map((q) => (q.id === id ? { ...q, ...updates } : q))
     );
   };
 
   const handleRemoveQuestion = (id: string) => {
-    onChange(questions.filter((q) => q.id !== id));
+    emitChange(userQuestions.filter((q) => q.id !== id));
   };
 
   return (
@@ -88,13 +96,13 @@ export const EventRegistrationQuestionsBuilder: React.FC<EventRegistrationQuesti
       </div>
 
       {/* Custom Questions List */}
-      {questions.length === 0 ? (
+      {userQuestions.length === 0 ? (
         <div className="text-center py-4 px-3 rounded-xl border border-dashed border-slate-200 bg-white/50 text-[11px] text-slate-400">
           No extra questions added. Click <strong>"Add Custom Question"</strong> if you need additional details like laptop availability, experience level, or dietary preferences.
         </div>
       ) : (
         <div className="space-y-3">
-          {questions.map((q, index) => (
+          {userQuestions.map((q, index) => (
             <div
               key={q.id}
               className="p-3 bg-white rounded-xl border border-slate-200 shadow-xs space-y-2.5"

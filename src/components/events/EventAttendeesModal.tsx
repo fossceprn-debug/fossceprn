@@ -26,13 +26,15 @@ import {
   ExternalLink,
   Send,
   FileCheck,
+  Globe,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
-import { getEventRegistrations, checkInAttendee, updateAttendeeAttendance, updateEventAdmin } from "@/lib/adminService";
+import { getEventRegistrations, checkInAttendee, updateAttendeeAttendance, updateEventAdmin, updateEventPublicRelease } from "@/lib/adminService";
+import { extractPublicReleaseConfig } from "@/lib/publicRelease";
 import { resendRegistrationTicket } from "@/lib/emailService";
 import { generateTicketPdf } from "@/lib/passGenerator";
 import { generateAttendeeCertificate, generateAllCertificatesZip } from "@/lib/certificateGenerator";
@@ -43,6 +45,7 @@ interface EventAttendeesModalProps {
   isOpen: boolean;
   onClose: () => void;
   event: EventItem | null;
+  onEventUpdated?: (updatedEvent: EventItem) => void;
 }
 
 function playBeepSound() {
@@ -67,6 +70,7 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
   isOpen,
   onClose,
   event,
+  onEventUpdated,
 }) => {
   const [registrations, setRegistrations] = useState<EventRegistration[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1122,7 +1126,7 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                   )}
                 </p>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="outline"
                     size="sm"
@@ -1131,6 +1135,47 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                   >
                     Close
                   </Button>
+                  {event && (() => {
+                    const rel = extractPublicReleaseConfig(event);
+                    return (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={async () => {
+                          try {
+                            const updated = await updateEventPublicRelease(event, {
+                              certificatesPublished: !rel.certificatesPublished,
+                              certificatesPushedAt: !rel.certificatesPublished
+                                ? new Date().toISOString()
+                                : rel.certificatesPushedAt,
+                            });
+                            onEventUpdated?.(updated);
+                            setActionAlert({
+                              type: "success",
+                              text: !rel.certificatesPublished
+                                ? "Certificates pushed to Public View!"
+                                : "Certificates hidden from Public View.",
+                            });
+                          } catch (err: any) {
+                            setActionAlert({
+                              type: "error",
+                              text: err?.message || "Failed to update public status.",
+                            });
+                          }
+                        }}
+                        className={`h-9 px-3.5 text-xs font-bold rounded-xl gap-1.5 ${
+                          rel.certificatesPublished
+                            ? "border-rose-200 text-rose-700 bg-white hover:bg-rose-50"
+                            : "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                        }`}
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        <span>
+                          {rel.certificatesPublished ? "Hide from Public" : "Push to Public View"}
+                        </span>
+                      </Button>
+                    );
+                  })()}
                   <Button
                     size="sm"
                     disabled={totalCheckedIn === 0 || downloadingZip}

@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/utils";
 import { registerForEvent } from "@/lib/adminService";
 import { extractEventWhatsAppLink } from "@/lib/supabase";
+import { filterUserQuestions } from "@/lib/publicRelease";
 
 import {
   generateInvitationPassImage,
@@ -198,8 +199,9 @@ export const EventRegistrationModal: React.FC<
       return;
     }
 
-    const questions: RegistrationQuestion[] =
-      event.registration_questions || [];
+    const questions: RegistrationQuestion[] = filterUserQuestions(
+      event.registration_questions
+    );
 
     for (const q of questions) {
       if (
@@ -620,16 +622,17 @@ export const EventRegistrationModal: React.FC<
 
                 {/* Dynamic Questions */}
 
-                {event.registration_questions &&
-                  event.registration_questions.length > 0 && (
-
+                {(() => {
+                  const userQuestions = filterUserQuestions(event.registration_questions);
+                  if (userQuestions.length === 0) return null;
+                  return (
                     <div className="pt-4 border-t space-y-4">
 
                       <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">
                         Additional Event Questions
                       </h4>
 
-                      {event.registration_questions.map((q) => (
+                      {userQuestions.map((q) => (
 
                         <div key={q.id}>
 
@@ -708,7 +711,8 @@ export const EventRegistrationModal: React.FC<
                       ))}
 
                     </div>
-                  )}
+                  );
+                })()}
 
                 <div className="pt-4 border-t flex justify-between items-center">
 

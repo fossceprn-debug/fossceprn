@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { getPublishedEvents } from "@/lib/supabase";
 import { getEventRegistrations } from "@/lib/adminService";
+import { extractPublicReleaseConfig } from "@/lib/publicRelease";
 import {
   generateAttendeeCertificate,
   generateAllCertificatesZip,
@@ -53,19 +54,20 @@ export const DownloadCertificates: React.FC = () => {
       try {
         const list = await getPublishedEvents();
         if (!mounted) return;
+        const pushedOnly = list.filter(
+          (evt) => extractPublicReleaseConfig(evt).certificatesPublished
+        );
         // Sort newest events first so recent workshops appear at the top
-        const sorted = [...list].sort(
+        const sorted = [...pushedOnly].sort(
           (a, b) => new Date(b.start_date).getTime() - new Date(a.start_date).getTime()
         );
         setEvents(sorted);
 
         if (sorted.length > 0) {
           const validFromParam = sorted.find((e) => e.id === initialEventId || e.slug === initialEventId);
-          if (validFromParam) {
-            setSelectedEventId(validFromParam.id);
-          } else {
-            setSelectedEventId((prev) => prev || sorted[0].id);
-          }
+          setSelectedEventId(validFromParam ? validFromParam.id : sorted[0].id);
+        } else {
+          setSelectedEventId("");
         }
       } catch (err) {
         console.error("Error loading published events:", err);
@@ -242,9 +244,10 @@ export const DownloadCertificates: React.FC = () => {
                   <select
                     value={selectedEventId}
                     onChange={(e) => handleSelectEvent(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    disabled={events.length === 0}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50 disabled:text-slate-400"
                   >
-                    {events.length === 0 && <option value="">No published events found</option>}
+                    {events.length === 0 && <option value="">No certificates pushed to public view</option>}
                     {events.map((evt) => (
                       <option key={evt.id} value={evt.id}>
                         {evt.title} ({formatDate(evt.start_date)})
@@ -320,10 +323,20 @@ export const DownloadCertificates: React.FC = () => {
           )}
 
           {/* Attendees Certificates List */}
-          {loadingRegs ? (
+          {eventsLoading || loadingRegs ? (
             <Card className="p-14 border border-border rounded-2xl text-center space-y-2">
               <Loader2 className="w-7 h-7 animate-spin text-emerald-600 mx-auto" />
               <p className="text-xs text-slate-500">Loading approved participants...</p>
+            </Card>
+          ) : events.length === 0 ? (
+            <Card className="p-14 border border-border rounded-2xl text-center space-y-3 bg-foss-lightBg/30">
+              <Award className="w-10 h-10 text-slate-300 mx-auto" />
+              <h3 className="text-base font-bold text-slate-800">
+                No Certificates Published Yet
+              </h3>
+              <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                Certificates appear here once an event coordinator or admin pushes them to public view.
+              </p>
             </Card>
           ) : filteredAttendees.length === 0 ? (
             <Card className="p-14 border border-border rounded-2xl text-center space-y-3 bg-foss-lightBg/30">

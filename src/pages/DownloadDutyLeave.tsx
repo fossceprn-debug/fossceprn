@@ -18,7 +18,6 @@ import {
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -29,6 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { getPublishedEvents } from "@/lib/supabase";
 import { getEventRegistrations } from "@/lib/adminService";
+import { extractPublicReleaseConfig } from "@/lib/publicRelease";
 import {
   ROWS_PER_FORM,
   parseStudentFromRegistration,
@@ -45,15 +45,6 @@ import {
 import { formatDate } from "@/lib/utils";
 import type { EventItem } from "@/types";
 
-const PERIOD_PRESETS = [
-  { label: "Full Day (P1–P7)", value: "Period 1–7" },
-  { label: "Forenoon (P1–P4)", value: "Period 1–4" },
-  { label: "Afternoon (P5–P7)", value: "Period 5–7" },
-  { label: "P1–P2", value: "Period 1–2" },
-  { label: "P3–P4", value: "Period 3–4" },
-  { label: "P5–P6", value: "Period 5–6" },
-];
-
 export const DownloadDutyLeave: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialEventId = searchParams.get("event") || "";
@@ -65,6 +56,7 @@ export const DownloadDutyLeave: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [students, setStudents] = useState<DutyLeaveStudent[]>([]);
 
+  const [eventTitleOverride, setEventTitleOverride] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [subject, setSubject] = useState("");
   const [period, setPeriod] = useState("Period 1–7");
@@ -88,7 +80,10 @@ export const DownloadDutyLeave: React.FC = () => {
       try {
         const list = await getPublishedEvents();
         if (!mounted) return;
-        const sorted = [...list].sort(
+        const pushedOnly = list.filter(
+          (evt) => extractPublicReleaseConfig(evt).dutyLeavePublished
+        );
+        const sorted = [...pushedOnly].sort(
           (a, b) => new Date(b.start_date).getTime() - new Date(a.start_date).getTime()
         );
         setEvents(sorted);
@@ -97,8 +92,10 @@ export const DownloadDutyLeave: React.FC = () => {
           if (matched) {
             setSelectedEventId(matched.id);
           } else {
-            setSelectedEventId((prev) => prev || sorted[0].id);
+            setSelectedEventId(sorted[0].id);
           }
+        } else {
+          setSelectedEventId("");
         }
       } catch (err) {
         console.error("Error loading events for duty leave:", err);
@@ -120,12 +117,29 @@ export const DownloadDutyLeave: React.FC = () => {
   useEffect(() => {
     if (!selectedEvent) {
       setStudents([]);
+      setEventTitleOverride("");
       setEventDate("");
+      setSubject("");
+      setPeriod("Period 1–7");
       return;
     }
-    setEventDate(formatDutyLeaveDate(selectedEvent.start_date));
+
+    const release = extractPublicReleaseConfig(selectedEvent);
+    const snapshot = release.dutyLeaveSnapshot;
+
+    setEventTitleOverride(snapshot?.eventTitle || selectedEvent.title);
+    setEventDate(snapshot?.eventDate || formatDutyLeaveDate(selectedEvent.start_date));
+    setSubject(snapshot?.subject || "");
+    setPeriod(snapshot?.period || "Period 1–7");
     setDeptFilter("ALL");
     setSemFilter("ALL");
+
+    if (snapshot?.students && snapshot.students.length > 0) {
+      setStudents(snapshot.students);
+      setLoading(false);
+      setErrorMsg("");
+      return;
+    }
 
     let mounted = true;
     async function loadAttendance() {
@@ -163,12 +177,12 @@ export const DownloadDutyLeave: React.FC = () => {
 
   const config: DutyLeaveFormConfig = useMemo(
     () => ({
-      eventTitle: selectedEvent?.title || "FOSS Event",
+      eventTitle: eventTitleOverride || selectedEvent?.title || "FOSS Event",
       eventDate,
       subject,
       period: period.trim() || "Period 1–7",
     }),
-    [selectedEvent?.title, eventDate, subject, period]
+    [eventTitleOverride, selectedEvent?.title, eventDate, subject, period]
   );
 
   const allGroups = useMemo(
@@ -299,12 +313,12 @@ export const DownloadDutyLeave: React.FC = () => {
       {/* Main Content */}
       <section className="py-10 md:py-14 bg-white min-h-[500px]">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl space-y-6">
-          {/* Controls & Period Config Card */}
+          {/* Controls & Approved Duty Leave Details (Read-Only) */}
           <Card className="p-5 border border-border rounded-2xl bg-white shadow-xs space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
               <div className="md:col-span-5 space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 block">
-                  Select Event / Programme
+                  Select Published Event / Programme
                 </label>
                 {eventsLoading ? (
                   <div className="h-10 rounded-xl bg-slate-100 animate-pulse" />
@@ -312,9 +326,10 @@ export const DownloadDutyLeave: React.FC = () => {
                   <select
                     value={selectedEventId}
                     onChange={(e) => handleSelectEvent(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    disabled={events.length === 0}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-50 disabled:text-slate-400"
                   >
-                    {events.length === 0 && <option value="">No published events found</option>}
+                    {events.length === 0 && <option value="">No duty leaves pushed to public view</option>}
                     {events.map((evt) => (
                       <option key={evt.id} value={evt.id}>
                         {evt.title} ({formatDate(evt.start_date)})
@@ -324,63 +339,39 @@ export const DownloadDutyLeave: React.FC = () => {
                 )}
               </div>
 
-              <div className="md:col-span-2 space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Date</span>
-                </label>
-                <Input
-                  value={eventDate}
-                  onChange={(e) => setEventDate(e.target.value)}
-                  placeholder="DD/MM/YYYY"
-                  className="h-10 text-xs rounded-xl border-slate-200"
-                />
-              </div>
+              {selectedEvent && (
+                <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                      <Calendar className="w-3 h-3 text-emerald-600" />
+                      <span>Approved Date</span>
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 mt-0.5 truncate">
+                      {eventDate || "—"}
+                    </div>
+                  </div>
 
-              <div className="md:col-span-2 space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
-                  <BookOpen className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Subject</span>
-                </label>
-                <Input
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  placeholder="Optional"
-                  className="h-10 text-xs rounded-xl border-slate-200"
-                />
-              </div>
+                  <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-amber-600" />
+                      <span>Approved Period</span>
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 mt-0.5 truncate">
+                      {period || "Period 1–7"}
+                    </div>
+                  </div>
 
-              <div className="md:col-span-3 space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Period(s)</span>
-                </label>
-                <Input
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value)}
-                  placeholder="e.g. Period 1–7"
-                  className="h-10 text-xs font-semibold rounded-xl border-slate-200"
-                />
-              </div>
-            </div>
-
-            {/* Quick Period Presets */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-500 mr-1">Periods:</span>
-              {PERIOD_PRESETS.map((preset) => (
-                <button
-                  key={preset.value}
-                  type="button"
-                  onClick={() => setPeriod(preset.value)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
-                    period === preset.value
-                      ? "bg-emerald-600 text-white border-emerald-600"
-                      : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
+                  <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                      <BookOpen className="w-3 h-3 text-slate-500" />
+                      <span>Subject</span>
+                    </div>
+                    <div className="text-xs font-semibold text-slate-800 mt-0.5 truncate">
+                      {subject || "Not specified"}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Department & Semester Filters + Bulk Downloads */}
@@ -489,10 +480,20 @@ export const DownloadDutyLeave: React.FC = () => {
           )}
 
           {/* Grouped Sheets List */}
-          {loading ? (
+          {eventsLoading || loading ? (
             <Card className="p-14 border border-border rounded-2xl text-center space-y-2">
               <Loader2 className="w-7 h-7 animate-spin text-emerald-600 mx-auto" />
               <p className="text-xs text-slate-500">Preparing duty leave sheets...</p>
+            </Card>
+          ) : events.length === 0 ? (
+            <Card className="p-14 border border-border rounded-2xl text-center space-y-3 bg-foss-lightBg/30">
+              <FileText className="w-10 h-10 text-slate-300 mx-auto" />
+              <h3 className="text-base font-bold text-slate-800">
+                No Public Duty Leaves Available Yet
+              </h3>
+              <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                Duty leave sheets only appear here after an event coordinator or admin verifies the list, sets the period, and pushes it to public view.
+              </p>
             </Card>
           ) : filteredGroups.length === 0 ? (
             <Card className="p-14 border border-border rounded-2xl text-center space-y-3 bg-foss-lightBg/30">
@@ -501,7 +502,7 @@ export const DownloadDutyLeave: React.FC = () => {
                 No Duty Leave Sheets Available
               </h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                Duty leave forms are generated automatically once participant attendance is marked for the selected event.
+                No students match the selected department or semester filter for this event.
               </p>
             </Card>
           ) : (

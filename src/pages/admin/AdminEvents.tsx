@@ -23,6 +23,7 @@ import {
   Check,
   Award,
   MessageCircle,
+  Globe,
 } from "lucide-react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Card, CardContent } from "@/components/ui/card";
@@ -44,10 +45,13 @@ import {
   clearEventRegistrationsAdmin,
   uploadStorageFile,
   getAllExecomAdmin,
+  updateEventPublicRelease,
 } from "@/lib/adminService";
 import { formatDate } from "@/lib/utils";
+import { extractPublicReleaseConfig } from "@/lib/publicRelease";
 import { EventRegistrationQuestionsBuilder } from "@/components/events/EventRegistrationQuestionsBuilder";
 import { EventAttendeesModal } from "@/components/events/EventAttendeesModal";
+import { DutyLeaveGeneratorPanel } from "@/components/execom/DutyLeaveGeneratorPanel";
 import type {
   EventItem,
   PublicationStatus,
@@ -74,6 +78,7 @@ export const AdminEvents: React.FC = () => {
   const [clearRegConfirmEvent, setClearRegConfirmEvent] = useState<EventItem | null>(null);
   const [clearingRegs, setClearingRegs] = useState(false);
   const [attendeesEvent, setAttendeesEvent] = useState<EventItem | null>(null);
+  const [dutyLeaveEvent, setDutyLeaveEvent] = useState<EventItem | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -551,6 +556,47 @@ export const AdminEvents: React.FC = () => {
                               title="View Attendees & QR Check-In"
                             >
                               <Users className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => setDutyLeaveEvent(evt)}
+                              className={`p-1.5 rounded-lg ${
+                                extractPublicReleaseConfig(evt).dutyLeavePublished
+                                  ? "text-emerald-700 bg-emerald-50 hover:bg-emerald-100"
+                                  : "text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
+                              }`}
+                              title={
+                                extractPublicReleaseConfig(evt).dutyLeavePublished
+                                  ? "Duty Leave (Published to Public View)"
+                                  : "Manage Duty Leave & Push to Public View"
+                              }
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={async () => {
+                                const rel = extractPublicReleaseConfig(evt);
+                                const updated = await updateEventPublicRelease(evt, {
+                                  certificatesPublished: !rel.certificatesPublished,
+                                  certificatesPushedAt: !rel.certificatesPublished
+                                    ? new Date().toISOString()
+                                    : rel.certificatesPushedAt,
+                                });
+                                setEvents((prev) =>
+                                  prev.map((e) => (e.id === updated.id ? updated : e))
+                                );
+                              }}
+                              className={`p-1.5 rounded-lg ${
+                                extractPublicReleaseConfig(evt).certificatesPublished
+                                  ? "text-amber-700 bg-amber-50 hover:bg-amber-100"
+                                  : "text-slate-400 hover:text-amber-700 hover:bg-amber-50"
+                              }`}
+                              title={
+                                extractPublicReleaseConfig(evt).certificatesPublished
+                                  ? "Public Certificates: Live (Click to hide)"
+                                  : "Push Certificates to Public View"
+                              }
+                            >
+                              <Award className="w-3.5 h-3.5" />
                             </button>
                             <button
                               onClick={() => setClearRegConfirmEvent(evt)}
@@ -1372,7 +1418,43 @@ export const AdminEvents: React.FC = () => {
         isOpen={Boolean(attendeesEvent)}
         onClose={() => setAttendeesEvent(null)}
         event={attendeesEvent}
+        onEventUpdated={(updated) => {
+          setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+          setAttendeesEvent(updated);
+        }}
       />
+
+      {/* ADMIN DUTY LEAVE & PUBLIC RELEASE DIALOG */}
+      <Dialog
+        open={Boolean(dutyLeaveEvent)}
+        onOpenChange={(open) => !open && setDutyLeaveEvent(null)}
+      >
+        <DialogContent className="max-w-5xl w-[95vw] max-h-[90vh] overflow-y-auto bg-slate-50 p-5 rounded-3xl">
+          <DialogHeader className="pb-2">
+            <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <Globe className="w-4 h-4 text-emerald-600" />
+              <span>Duty Leave &amp; Public View Release — {dutyLeaveEvent?.title}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Configure Period, verify students, download PDFs/ZIP, and push Duty Leave or Certificates to Public View.
+            </DialogDescription>
+          </DialogHeader>
+          {dutyLeaveEvent && (
+            <DutyLeaveGeneratorPanel
+              events={events}
+              selectedEventId={dutyLeaveEvent.id}
+              onSelectEventId={(id) => {
+                const found = events.find((e) => e.id === id) || null;
+                setDutyLeaveEvent(found);
+              }}
+              onEventUpdated={(updated) => {
+                setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+                setDutyLeaveEvent(updated);
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </AdminLayout>
   );
 };

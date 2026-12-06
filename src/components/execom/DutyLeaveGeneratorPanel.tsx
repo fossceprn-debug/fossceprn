@@ -18,6 +18,9 @@ import {
   UserPlus,
   Plus,
   X,
+  Globe,
+  EyeOff,
+  Award,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,7 +33,8 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { getEventRegistrations } from "@/lib/adminService";
+import { getEventRegistrations, updateEventPublicRelease } from "@/lib/adminService";
+import { extractPublicReleaseConfig } from "@/lib/publicRelease";
 import {
   DUTY_LEAVE_DEPARTMENTS,
   DUTY_LEAVE_SEMESTERS,
@@ -53,6 +57,7 @@ interface DutyLeaveGeneratorPanelProps {
   events: EventItem[];
   selectedEventId: string;
   onSelectEventId: (eventId: string) => void;
+  onEventUpdated?: (updatedEvent: EventItem) => void;
 }
 
 const PERIOD_PRESETS = [
@@ -68,10 +73,16 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
   events,
   selectedEventId,
   onSelectEventId,
+  onEventUpdated,
 }) => {
   const selectedEvent = useMemo(
     () => events.find((e) => e.id === selectedEventId) || null,
     [events, selectedEventId]
+  );
+
+  const releaseConfig = useMemo(
+    () => extractPublicReleaseConfig(selectedEvent),
+    [selectedEvent]
   );
 
   const [loading, setLoading] = useState(false);
@@ -84,10 +95,12 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
   const [subject, setSubject] = useState("");
   const [period, setPeriod] = useState("");
 
-  // Export & Preview States
+  // Export, Publish & Preview States
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [downloadingCombined, setDownloadingCombined] = useState(false);
   const [downloadingGroupKey, setDownloadingGroupKey] = useState<string | null>(null);
+  const [pushingPublic, setPushingPublic] = useState(false);
+  const [togglingCertsPublic, setTogglingCertsPublic] = useState(false);
   const [alert, setAlert] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const [previewTitle, setPreviewTitle] = useState("");
@@ -115,11 +128,21 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
       const regs = await getEventRegistrations(evt.id);
       setTotalRegistered(regs.length);
       const attended = regs.filter((r) => r.checked_in).map(parseStudentFromRegistration);
+      const snap = extractPublicReleaseConfig(evt).dutyLeaveSnapshot;
+
       if (preserveManual) {
-        setStudents((prev) => [
-          ...attended,
-          ...prev.filter((s) => s.registrationId.startsWith("manual_")),
-        ]);
+        setStudents((prev) => {
+          const prevMap = new Map(prev.map((s) => [s.registrationId, s]));
+          const mergedAttended = attended.map((a) => prevMap.get(a.registrationId) || a);
+          const manuals = prev.filter((s) => s.registrationId.startsWith("manual_"));
+          return [...mergedAttended, ...manuals];
+        });
+      } else if (snap && Array.isArray(snap.students) && snap.students.length > 0) {
+        // Hydrate from previously pushed coordinator snapshot + include any newly checked-in attendees
+        const snapMap = new Map(snap.students.map((s) => [s.registrationId, s]));
+        const mergedAttended = attended.map((a) => snapMap.get(a.registrationId) || a);
+        const snapManuals = snap.students.filter((s) => s.registrationId.startsWith("manual_"));
+        setStudents([...mergedAttended, ...snapManuals]);
       } else {
         setStudents(attended);
       }
@@ -134,12 +157,17 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
   // Auto-populate form fields & attended students whenever selected event changes
   useEffect(() => {
     if (selectedEvent) {
-      setEventTitle(selectedEvent.title || "");
-      setEventDate(formatDutyLeaveDate(selectedEvent.start_date));
+      const snap = extractPublicReleaseConfig(selectedEvent).dutyLeaveSnapshot;
+      setEventTitle(snap?.eventTitle || selectedEvent.title || "");
+      setEventDate(snap?.eventDate || formatDutyLeaveDate(selectedEvent.start_date));
+      setSubject(snap?.subject || "");
+      setPeriod(snap?.period || "");
       loadAttendedStudents(selectedEvent);
     } else {
       setEventTitle("");
       setEventDate("");
+      setSubject("");
+      setPeriod("");
       setStudents([]);
       setTotalRegistered(0);
     }
@@ -323,6 +351,75 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
     win.document.open();
     win.document.write(html);
     win.document.close();
+  };
+
+  const handlePushDutyLeaveToPublic = async (publish: boolean) => {
+    if (!selectedEvent) return;
+    if (publish && !ensurePeriodProvided()) return;
+    if (publish && includedStudents.length === 0) {
+      setAlert({
+        type: "error",
+        text: "Add or mark at least one student Present before pushing Duty Leave to public view.",
+      });
+      return;
+    }
+    setPushingPublic(true);
+    setAlert(null);
+    try {
+      const updated = await updateEventPublicRelease(selectedEvent, {
+        dutyLeavePublished: publish,
+        dutyLeaveSnapshot: publish
+          ? {
+              eventTitle: config.eventTitle,
+              eventDate: config.eventDate,
+              subject: config.subject,
+              period: config.period,
+              students: includedStudents,
+              pushedAt: new Date().toISOString(),
+            }
+          : releaseConfig.dutyLeaveSnapshot || null,
+      });
+      onEventUpdated?.(updated);
+      setAlert({
+        type: "success",
+        text: publish
+          ? "Duty Leave pushed to Public View! Students can now download the approved locked forms."
+          : "Duty Leave hidden from Public View.",
+      });
+    } catch (err: any) {
+      setAlert({
+        type: "error",
+        text: err?.message || "Failed to update public Duty Leave status.",
+      });
+    } finally {
+      setPushingPublic(false);
+    }
+  };
+
+  const handleToggleCertificatesPublic = async (publish: boolean) => {
+    if (!selectedEvent) return;
+    setTogglingCertsPublic(true);
+    setAlert(null);
+    try {
+      const updated = await updateEventPublicRelease(selectedEvent, {
+        certificatesPublished: publish,
+        certificatesPushedAt: publish ? new Date().toISOString() : releaseConfig.certificatesPushedAt,
+      });
+      onEventUpdated?.(updated);
+      setAlert({
+        type: "success",
+        text: publish
+          ? "Certificates pushed to Public View! Attended students can now download their certificates."
+          : "Certificates hidden from Public View.",
+      });
+    } catch (err: any) {
+      setAlert({
+        type: "error",
+        text: err?.message || "Failed to update public Certificates status.",
+      });
+    } finally {
+      setTogglingCertsPublic(false);
+    }
   };
 
   return (
@@ -574,6 +671,92 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
             </Button>
           </div>
         </div>
+
+        {/* Public Visibility Controls (Coordinator / Admin Push to Public View) */}
+        {selectedEvent && (
+          <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/80 -mx-5 -mb-5 px-5 py-3.5 rounded-b-2xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-slate-700">Public Portal Visibility:</span>
+              <Badge
+                className={
+                  releaseConfig.dutyLeavePublished
+                    ? "bg-emerald-100 text-emerald-800 border-emerald-300 text-[11px] font-bold"
+                    : "bg-slate-200/80 text-slate-700 border-slate-300 text-[11px] font-semibold"
+                }
+              >
+                {releaseConfig.dutyLeavePublished ? "Duty Leave: Live on Public" : "Duty Leave: Hidden"}
+              </Badge>
+              <Badge
+                className={
+                  releaseConfig.certificatesPublished
+                    ? "bg-emerald-100 text-emerald-800 border-emerald-300 text-[11px] font-bold"
+                    : "bg-slate-200/80 text-slate-700 border-slate-300 text-[11px] font-semibold"
+                }
+              >
+                {releaseConfig.certificatesPublished ? "Certificates: Live on Public" : "Certificates: Hidden"}
+              </Badge>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {releaseConfig.dutyLeavePublished && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={pushingPublic}
+                  onClick={() => handlePushDutyLeaveToPublic(false)}
+                  className="h-8 px-2.5 text-xs font-semibold gap-1 border-rose-200 text-rose-700 bg-white hover:bg-rose-50"
+                >
+                  <EyeOff className="w-3.5 h-3.5" />
+                  <span>Hide Duty Leave</span>
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                size="sm"
+                disabled={pushingPublic || groups.length === 0}
+                onClick={() => handlePushDutyLeaveToPublic(true)}
+                className="h-8 px-3.5 text-xs font-bold gap-1.5 bg-slate-900 hover:bg-slate-800 text-white"
+              >
+                {pushingPublic ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                )}
+                <span>
+                  {releaseConfig.dutyLeavePublished
+                    ? "Update Public Duty Leave"
+                    : "Push Duty Leave to Public View"}
+                </span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={togglingCertsPublic}
+                onClick={() => handleToggleCertificatesPublic(!releaseConfig.certificatesPublished)}
+                className={`h-8 px-3 text-xs font-bold gap-1.5 ${
+                  releaseConfig.certificatesPublished
+                    ? "border-rose-200 text-rose-700 bg-white hover:bg-rose-50"
+                    : "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                }`}
+              >
+                {togglingCertsPublic ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Award className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {releaseConfig.certificatesPublished
+                    ? "Hide Public Certificates"
+                    : "Push Certificates to Public"}
+                </span>
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
 
       {/* Manual Add Additional Student Form */}

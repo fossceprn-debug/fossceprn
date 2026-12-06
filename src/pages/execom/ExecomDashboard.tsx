@@ -44,6 +44,7 @@ import {
   ChevronDown,
   MessageCircle,
   FileText,
+  Globe,
 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import { Card, CardContent } from "@/components/ui/card";
@@ -68,7 +69,12 @@ import {
   getEventRegistrations,
   checkInAttendee,
   updateAttendeeAttendance,
+  updateEventPublicRelease,
 } from "@/lib/adminService";
+import {
+  extractPublicReleaseConfig,
+  filterUserQuestions,
+} from "@/lib/publicRelease";
 import {
   getTodayActivities,
   getUpcomingActivities,
@@ -603,7 +609,8 @@ export const ExecomDashboard: React.FC = () => {
       "Check-in Timestamp",
       "Registered At",
     ];
-    const questionHeaders = (curEvent.registration_questions || []).map((q) => q.label);
+    const userQuestions = filterUserQuestions(curEvent.registration_questions);
+    const questionHeaders = userQuestions.map((q) => q.label);
     const headers = [...baseHeaders, ...questionHeaders];
 
     const rows = participantRegistrations.map((reg) => {
@@ -617,7 +624,7 @@ export const ExecomDashboard: React.FC = () => {
         reg.checked_in_at ? new Date(reg.checked_in_at).toLocaleString() : "",
         reg.created_at ? new Date(reg.created_at).toLocaleString() : "",
       ];
-      const questionCols = (curEvent.registration_questions || []).map((q) => {
+      const questionCols = userQuestions.map((q) => {
         const ans = reg.responses?.[q.id] ?? "";
         return `"${String(ans).replace(/"/g, '""')}"`;
       });
@@ -2472,6 +2479,51 @@ export const ExecomDashboard: React.FC = () => {
                           <span>Duty Leave ({attendedCount})</span>
                         </Button>
 
+                        {(() => {
+                          const rel = extractPublicReleaseConfig(curEvt);
+                          return (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={async () => {
+                                try {
+                                  const updated = await updateEventPublicRelease(curEvt, {
+                                    certificatesPublished: !rel.certificatesPublished,
+                                    certificatesPushedAt: !rel.certificatesPublished
+                                      ? new Date().toISOString()
+                                      : rel.certificatesPushedAt,
+                                  });
+                                  setEvents((prev) =>
+                                    prev.map((e) => (e.id === updated.id ? updated : e))
+                                  );
+                                  setParticipantAlert({
+                                    type: "success",
+                                    text: !rel.certificatesPublished
+                                      ? "Certificates pushed to Public View!"
+                                      : "Certificates hidden from Public View.",
+                                  });
+                                } catch (err: any) {
+                                  setParticipantAlert({
+                                    type: "error",
+                                    text: err?.message || "Failed to update public certificates.",
+                                  });
+                                }
+                              }}
+                              className={`h-9 px-3 text-xs font-bold gap-1.5 ${
+                                rel.certificatesPublished
+                                  ? "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                                  : "border-slate-300 text-slate-700 bg-white hover:bg-slate-100"
+                              }`}
+                              title="Toggle public download visibility for approved certificates"
+                            >
+                              <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>
+                                {rel.certificatesPublished ? "Certs: Public" : "Push Certs to Public"}
+                              </span>
+                            </Button>
+                          );
+                        })()}
+
                         {curEvt.certificate_drive_link && (
                           <Button
                             asChild
@@ -2839,6 +2891,9 @@ export const ExecomDashboard: React.FC = () => {
             events={isAdmin ? events : events.filter((e) => canManageEventAttendees(e))}
             selectedEventId={selectedDutyLeaveEventId}
             onSelectEventId={setSelectedDutyLeaveEventId}
+            onEventUpdated={(updated) =>
+              setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+            }
           />
         )}
 
@@ -3744,6 +3799,10 @@ export const ExecomDashboard: React.FC = () => {
         isOpen={Boolean(attendeesEvent)}
         onClose={() => setAttendeesEvent(null)}
         event={attendeesEvent}
+        onEventUpdated={(updated) => {
+          setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+          setAttendeesEvent(updated);
+        }}
       />
 
       {/* ==================================================================== */}
