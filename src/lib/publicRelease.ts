@@ -19,6 +19,12 @@ export interface PublicReleaseConfig {
   dutyLeaveSnapshot?: DutyLeavePublicSnapshot | null;
   certificatesPushedAt?: string | null;
   certificatesPushedBy?: string | null;
+  dutyLeaveSubmittedToAdmin?: boolean;
+  dutyLeaveSubmittedAt?: string | null;
+  dutyLeaveSubmittedBy?: string | null;
+  certificatesSubmittedToAdmin?: boolean;
+  certificatesSubmittedAt?: string | null;
+  certificatesSubmittedBy?: string | null;
 }
 
 const DEFAULT_PUBLIC_RELEASE: PublicReleaseConfig = {
@@ -27,6 +33,12 @@ const DEFAULT_PUBLIC_RELEASE: PublicReleaseConfig = {
   dutyLeaveSnapshot: null,
   certificatesPushedAt: null,
   certificatesPushedBy: null,
+  dutyLeaveSubmittedToAdmin: false,
+  dutyLeaveSubmittedAt: null,
+  dutyLeaveSubmittedBy: null,
+  certificatesSubmittedToAdmin: false,
+  certificatesSubmittedAt: null,
+  certificatesSubmittedBy: null,
 };
 
 /**
@@ -57,6 +69,12 @@ export function extractPublicReleaseConfig(
       dutyLeaveSnapshot: parsed.dutyLeaveSnapshot || null,
       certificatesPushedAt: parsed.certificatesPushedAt || null,
       certificatesPushedBy: parsed.certificatesPushedBy || null,
+      dutyLeaveSubmittedToAdmin: Boolean(parsed.dutyLeaveSubmittedToAdmin),
+      dutyLeaveSubmittedAt: parsed.dutyLeaveSubmittedAt || null,
+      dutyLeaveSubmittedBy: parsed.dutyLeaveSubmittedBy || null,
+      certificatesSubmittedToAdmin: Boolean(parsed.certificatesSubmittedToAdmin),
+      certificatesSubmittedAt: parsed.certificatesSubmittedAt || null,
+      certificatesSubmittedBy: parsed.certificatesSubmittedBy || null,
     };
   } catch {
     return { ...DEFAULT_PUBLIC_RELEASE };

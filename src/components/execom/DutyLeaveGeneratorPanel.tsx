@@ -21,7 +21,9 @@ import {
   Globe,
   EyeOff,
   Award,
+  Send,
 } from "lucide-react";
+import { useAuth } from "@/lib/authContext";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +60,7 @@ interface DutyLeaveGeneratorPanelProps {
   selectedEventId: string;
   onSelectEventId: (eventId: string) => void;
   onEventUpdated?: (updatedEvent: EventItem) => void;
+  releaseMode?: "execom" | "admin";
 }
 
 const PERIOD_PRESETS = [
@@ -74,7 +77,11 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
   selectedEventId,
   onSelectEventId,
   onEventUpdated,
+  releaseMode = "execom",
 }) => {
+  const { user, isAdmin } = useAuth();
+  const canPublishToPublic = releaseMode === "admin" && isAdmin;
+  const submittedByName = user?.full_name || user?.email || "ExeCom Coordinator";
   const selectedEvent = useMemo(
     () => events.find((e) => e.id === selectedEventId) || null,
     [events, selectedEventId]
@@ -353,8 +360,76 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
     win.document.close();
   };
 
-  const handlePushDutyLeaveToPublic = async (publish: boolean) => {
+  const handleSubmitDutyLeaveToAdmin = async () => {
     if (!selectedEvent) return;
+    if (!ensurePeriodProvided()) return;
+    if (includedStudents.length === 0) {
+      setAlert({
+        type: "error",
+        text: "Add or mark at least one student Present before submitting Duty Leave to Admin / Lead.",
+      });
+      return;
+    }
+    setPushingPublic(true);
+    setAlert(null);
+    try {
+      const now = new Date().toISOString();
+      const updated = await updateEventPublicRelease(selectedEvent, {
+        dutyLeaveSubmittedToAdmin: true,
+        dutyLeaveSubmittedAt: now,
+        dutyLeaveSubmittedBy: submittedByName,
+        dutyLeaveSnapshot: {
+          eventTitle: config.eventTitle,
+          eventDate: config.eventDate,
+          subject: config.subject,
+          period: config.period,
+          students: includedStudents,
+          pushedAt: now,
+          pushedBy: submittedByName,
+        },
+      });
+      onEventUpdated?.(updated);
+      setAlert({
+        type: "success",
+        text: "Duty Leave submitted to Admin / Lead! Once approved in the Admin Panel, it will appear on the public Duty Leave page.",
+      });
+    } catch (err: any) {
+      setAlert({
+        type: "error",
+        text: err?.message || "Failed to submit Duty Leave to Admin / Lead.",
+      });
+    } finally {
+      setPushingPublic(false);
+    }
+  };
+
+  const handleSubmitCertificatesToAdmin = async () => {
+    if (!selectedEvent) return;
+    setTogglingCertsPublic(true);
+    setAlert(null);
+    try {
+      const updated = await updateEventPublicRelease(selectedEvent, {
+        certificatesSubmittedToAdmin: true,
+        certificatesSubmittedAt: new Date().toISOString(),
+        certificatesSubmittedBy: submittedByName,
+      });
+      onEventUpdated?.(updated);
+      setAlert({
+        type: "success",
+        text: "Certificates submitted to Admin / Lead! Once approved in the Admin Panel, participants can download them publicly.",
+      });
+    } catch (err: any) {
+      setAlert({
+        type: "error",
+        text: err?.message || "Failed to submit Certificates to Admin / Lead.",
+      });
+    } finally {
+      setTogglingCertsPublic(false);
+    }
+  };
+
+  const handlePushDutyLeaveToPublic = async (publish: boolean) => {
+    if (!selectedEvent || !canPublishToPublic) return;
     if (publish && !ensurePeriodProvided()) return;
     if (publish && includedStudents.length === 0) {
       setAlert({
@@ -368,6 +443,7 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
     try {
       const updated = await updateEventPublicRelease(selectedEvent, {
         dutyLeavePublished: publish,
+        dutyLeaveSubmittedToAdmin: false,
         dutyLeaveSnapshot: publish
           ? {
               eventTitle: config.eventTitle,
@@ -376,6 +452,7 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
               period: config.period,
               students: includedStudents,
               pushedAt: new Date().toISOString(),
+              pushedBy: submittedByName,
             }
           : releaseConfig.dutyLeaveSnapshot || null,
       });
@@ -397,13 +474,15 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
   };
 
   const handleToggleCertificatesPublic = async (publish: boolean) => {
-    if (!selectedEvent) return;
+    if (!selectedEvent || !canPublishToPublic) return;
     setTogglingCertsPublic(true);
     setAlert(null);
     try {
       const updated = await updateEventPublicRelease(selectedEvent, {
         certificatesPublished: publish,
+        certificatesSubmittedToAdmin: false,
         certificatesPushedAt: publish ? new Date().toISOString() : releaseConfig.certificatesPushedAt,
+        certificatesPushedBy: publish ? submittedByName : releaseConfig.certificatesPushedBy,
       });
       onEventUpdated?.(updated);
       setAlert({
@@ -672,89 +751,154 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
           </div>
         </div>
 
-        {/* Public Visibility Controls (Coordinator / Admin Push to Public View) */}
+        {/* Approval & Public Release Controls */}
         {selectedEvent && (
           <div className="pt-3 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/80 -mx-5 -mb-5 px-5 py-3.5 rounded-b-2xl">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-bold text-slate-700">Public Portal Visibility:</span>
+              <span className="font-bold text-slate-700">
+                {canPublishToPublic ? "Public Portal Release:" : "Admin / Lead Approval:"}
+              </span>
               <Badge
                 className={
                   releaseConfig.dutyLeavePublished
                     ? "bg-emerald-100 text-emerald-800 border-emerald-300 text-[11px] font-bold"
+                    : releaseConfig.dutyLeaveSubmittedToAdmin
+                    ? "bg-amber-100 text-amber-800 border-amber-300 text-[11px] font-bold"
                     : "bg-slate-200/80 text-slate-700 border-slate-300 text-[11px] font-semibold"
                 }
               >
-                {releaseConfig.dutyLeavePublished ? "Duty Leave: Live on Public" : "Duty Leave: Hidden"}
+                {releaseConfig.dutyLeavePublished
+                  ? releaseConfig.dutyLeaveSubmittedToAdmin
+                    ? "Duty Leave: Live (Update Pending Lead)"
+                    : "Duty Leave: Live on Public"
+                  : releaseConfig.dutyLeaveSubmittedToAdmin
+                  ? "Duty Leave: Submitted to Admin/Lead"
+                  : "Duty Leave: Not Submitted"}
               </Badge>
               <Badge
                 className={
                   releaseConfig.certificatesPublished
                     ? "bg-emerald-100 text-emerald-800 border-emerald-300 text-[11px] font-bold"
+                    : releaseConfig.certificatesSubmittedToAdmin
+                    ? "bg-amber-100 text-amber-800 border-amber-300 text-[11px] font-bold"
                     : "bg-slate-200/80 text-slate-700 border-slate-300 text-[11px] font-semibold"
                 }
               >
-                {releaseConfig.certificatesPublished ? "Certificates: Live on Public" : "Certificates: Hidden"}
+                {releaseConfig.certificatesPublished
+                  ? releaseConfig.certificatesSubmittedToAdmin
+                    ? "Certs: Live (Re-submitted to Lead)"
+                    : "Certificates: Live on Public"
+                  : releaseConfig.certificatesSubmittedToAdmin
+                  ? "Certificates: Submitted to Admin/Lead"
+                  : "Certificates: Not Submitted"}
               </Badge>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {releaseConfig.dutyLeavePublished && (
+            {canPublishToPublic ? (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {releaseConfig.dutyLeavePublished && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pushingPublic}
+                    onClick={() => handlePushDutyLeaveToPublic(false)}
+                    className="h-8 px-2.5 text-xs font-semibold gap-1 border-rose-200 text-rose-700 bg-white hover:bg-rose-50"
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>Hide Duty Leave</span>
+                  </Button>
+                )}
+
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={pushingPublic || groups.length === 0}
+                  onClick={() => handlePushDutyLeaveToPublic(true)}
+                  className="h-8 px-3.5 text-xs font-bold gap-1.5 bg-slate-900 hover:bg-slate-800 text-white"
+                >
+                  {pushingPublic ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                  )}
+                  <span>
+                    {releaseConfig.dutyLeavePublished
+                      ? "Update Public Duty Leave"
+                      : "Push Duty Leave to Public View"}
+                  </span>
+                </Button>
+
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={pushingPublic}
-                  onClick={() => handlePushDutyLeaveToPublic(false)}
-                  className="h-8 px-2.5 text-xs font-semibold gap-1 border-rose-200 text-rose-700 bg-white hover:bg-rose-50"
+                  disabled={togglingCertsPublic}
+                  onClick={() => handleToggleCertificatesPublic(!releaseConfig.certificatesPublished)}
+                  className={`h-8 px-3 text-xs font-bold gap-1.5 ${
+                    releaseConfig.certificatesPublished
+                      ? "border-rose-200 text-rose-700 bg-white hover:bg-rose-50"
+                      : "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                  }`}
                 >
-                  <EyeOff className="w-3.5 h-3.5" />
-                  <span>Hide Duty Leave</span>
+                  {togglingCertsPublic ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Award className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {releaseConfig.certificatesPublished
+                      ? "Hide Public Certificates"
+                      : "Push Certificates to Public"}
+                  </span>
                 </Button>
-              )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={pushingPublic || groups.length === 0}
+                  onClick={handleSubmitDutyLeaveToAdmin}
+                  className="h-8 px-3.5 text-xs font-bold gap-1.5 bg-slate-900 hover:bg-slate-800 text-white"
+                  title="Send Duty Leave sheet snapshot to Admin / Lead for approval before public release"
+                >
+                  {pushingPublic ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5 text-emerald-400" />
+                  )}
+                  <span>
+                    {releaseConfig.dutyLeaveSubmittedToAdmin
+                      ? "Update Submission for Admin / Lead"
+                      : "Push Duty Leave to Admin / Lead"}
+                  </span>
+                </Button>
 
-              <Button
-                type="button"
-                size="sm"
-                disabled={pushingPublic || groups.length === 0}
-                onClick={() => handlePushDutyLeaveToPublic(true)}
-                className="h-8 px-3.5 text-xs font-bold gap-1.5 bg-slate-900 hover:bg-slate-800 text-white"
-              >
-                {pushingPublic ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Globe className="w-3.5 h-3.5 text-emerald-400" />
-                )}
-                <span>
-                  {releaseConfig.dutyLeavePublished
-                    ? "Update Public Duty Leave"
-                    : "Push Duty Leave to Public View"}
-                </span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={togglingCertsPublic}
-                onClick={() => handleToggleCertificatesPublic(!releaseConfig.certificatesPublished)}
-                className={`h-8 px-3 text-xs font-bold gap-1.5 ${
-                  releaseConfig.certificatesPublished
-                    ? "border-rose-200 text-rose-700 bg-white hover:bg-rose-50"
-                    : "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
-                }`}
-              >
-                {togglingCertsPublic ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Award className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {releaseConfig.certificatesPublished
-                    ? "Hide Public Certificates"
-                    : "Push Certificates to Public"}
-                </span>
-              </Button>
-            </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={togglingCertsPublic || (releaseConfig.certificatesPublished && !releaseConfig.certificatesSubmittedToAdmin)}
+                  onClick={handleSubmitCertificatesToAdmin}
+                  className="h-8 px-3 text-xs font-bold gap-1.5 border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-70"
+                  title="Request Admin / Lead to release Certificates to Public View"
+                >
+                  {togglingCertsPublic ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Award className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {releaseConfig.certificatesPublished
+                      ? "Certificates Live on Public"
+                      : releaseConfig.certificatesSubmittedToAdmin
+                      ? "Submitted Certs to Admin / Lead"
+                      : "Submit Certificates to Admin / Lead"}
+                  </span>
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </Card>

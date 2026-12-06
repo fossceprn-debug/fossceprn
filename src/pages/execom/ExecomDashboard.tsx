@@ -2481,44 +2481,49 @@ export const ExecomDashboard: React.FC = () => {
 
                         {(() => {
                           const rel = extractPublicReleaseConfig(curEvt);
+                          const submitterName = user?.full_name || user?.email || "ExeCom Coordinator";
                           return (
                             <Button
                               variant="outline"
                               size="sm"
+                              disabled={rel.certificatesPublished || rel.certificatesSubmittedToAdmin}
                               onClick={async () => {
                                 try {
                                   const updated = await updateEventPublicRelease(curEvt, {
-                                    certificatesPublished: !rel.certificatesPublished,
-                                    certificatesPushedAt: !rel.certificatesPublished
-                                      ? new Date().toISOString()
-                                      : rel.certificatesPushedAt,
+                                    certificatesSubmittedToAdmin: true,
+                                    certificatesSubmittedAt: new Date().toISOString(),
+                                    certificatesSubmittedBy: submitterName,
                                   });
                                   setEvents((prev) =>
                                     prev.map((e) => (e.id === updated.id ? updated : e))
                                   );
                                   setParticipantAlert({
                                     type: "success",
-                                    text: !rel.certificatesPublished
-                                      ? "Certificates pushed to Public View!"
-                                      : "Certificates hidden from Public View.",
+                                    text: "Certificates submitted to Admin / Lead! Once approved in Admin Panel, students can download them publicly.",
                                   });
                                 } catch (err: any) {
                                   setParticipantAlert({
                                     type: "error",
-                                    text: err?.message || "Failed to update public certificates.",
+                                    text: err?.message || "Failed to submit certificates to Admin / Lead.",
                                   });
                                 }
                               }}
                               className={`h-9 px-3 text-xs font-bold gap-1.5 ${
                                 rel.certificatesPublished
-                                  ? "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                                  ? "border-emerald-300 text-emerald-800 bg-emerald-50"
+                                  : rel.certificatesSubmittedToAdmin
+                                  ? "border-amber-300 text-amber-800 bg-amber-50"
                                   : "border-slate-300 text-slate-700 bg-white hover:bg-slate-100"
                               }`}
-                              title="Toggle public download visibility for approved certificates"
+                              title="Submit certificates to Admin / Lead for approval before public release"
                             >
-                              <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                              <Send className="w-3.5 h-3.5 text-emerald-600" />
                               <span>
-                                {rel.certificatesPublished ? "Certs: Public" : "Push Certs to Public"}
+                                {rel.certificatesPublished
+                                  ? "Certs: Live on Public"
+                                  : rel.certificatesSubmittedToAdmin
+                                  ? "Certs Sent to Admin / Lead"
+                                  : "Submit Certs to Admin / Lead"}
                               </span>
                             </Button>
                           );
@@ -2891,6 +2896,7 @@ export const ExecomDashboard: React.FC = () => {
             events={isAdmin ? events : events.filter((e) => canManageEventAttendees(e))}
             selectedEventId={selectedDutyLeaveEventId}
             onSelectEventId={setSelectedDutyLeaveEventId}
+            releaseMode="execom"
             onEventUpdated={(updated) =>
               setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
             }
@@ -3799,6 +3805,7 @@ export const ExecomDashboard: React.FC = () => {
         isOpen={Boolean(attendeesEvent)}
         onClose={() => setAttendeesEvent(null)}
         event={attendeesEvent}
+        releaseMode="execom"
         onEventUpdated={(updated) => {
           setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
           setAttendeesEvent(updated);

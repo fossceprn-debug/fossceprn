@@ -48,6 +48,7 @@ import {
   updateEventPublicRelease,
 } from "@/lib/adminService";
 import { formatDate } from "@/lib/utils";
+import { useAuth } from "@/lib/authContext";
 import { extractPublicReleaseConfig } from "@/lib/publicRelease";
 import { EventRegistrationQuestionsBuilder } from "@/components/events/EventRegistrationQuestionsBuilder";
 import { EventAttendeesModal } from "@/components/events/EventAttendeesModal";
@@ -62,6 +63,7 @@ import type {
 } from "@/types";
 
 export const AdminEvents: React.FC = () => {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [execomMembers, setExecomMembers] = useState<ExecomMember[]>([]);
@@ -414,6 +416,94 @@ export const AdminEvents: React.FC = () => {
         </div>
       </Card>
 
+      {/* Pending ExeCom Release Requests (Duty Leave / Certificates submitted to Admin/Lead) */}
+      {(() => {
+        const pendingReleaseEvents = events.filter((evt) => {
+          const rel = extractPublicReleaseConfig(evt);
+          return rel.dutyLeaveSubmittedToAdmin || rel.certificatesSubmittedToAdmin;
+        });
+        if (pendingReleaseEvents.length === 0) return null;
+        return (
+          <Card className="p-4 border border-amber-200 bg-amber-50/70 rounded-2xl shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+                <div>
+                  <h3 className="text-xs font-extrabold text-amber-950 uppercase tracking-wide">
+                    ExeCom Submissions Awaiting Lead / Admin Public Release ({pendingReleaseEvents.length})
+                  </h3>
+                  <p className="text-[11px] text-amber-800">
+                    ExeCom coordinators cannot publish directly. Review and push approved items to Public View here.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {pendingReleaseEvents.map((evt) => {
+                const rel = extractPublicReleaseConfig(evt);
+                return (
+                  <div
+                    key={evt.id}
+                    className="p-3 rounded-xl bg-white border border-amber-200 flex flex-col md:flex-row md:items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-xs font-bold text-slate-900 truncate">{evt.title}</div>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                        {rel.dutyLeaveSubmittedToAdmin && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-semibold">
+                            Duty Leave submitted
+                            {rel.dutyLeaveSubmittedBy ? ` by ${rel.dutyLeaveSubmittedBy}` : ""}
+                          </span>
+                        )}
+                        {rel.certificatesSubmittedToAdmin && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-semibold">
+                            Certificates submitted
+                            {rel.certificatesSubmittedBy ? ` by ${rel.certificatesSubmittedBy}` : ""}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {rel.dutyLeaveSubmittedToAdmin && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setDutyLeaveEvent(evt)}
+                          className="h-8 px-3 text-xs font-bold gap-1.5 border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Review &amp; Push Duty Leave</span>
+                        </Button>
+                      )}
+                      {rel.certificatesSubmittedToAdmin && (
+                        <Button
+                          size="sm"
+                          onClick={async () => {
+                            const updated = await updateEventPublicRelease(evt, {
+                              certificatesPublished: true,
+                              certificatesSubmittedToAdmin: false,
+                              certificatesPushedAt: new Date().toISOString(),
+                              certificatesPushedBy: user?.full_name || user?.email || "Admin / Lead",
+                            });
+                            setEvents((prev) =>
+                              prev.map((e) => (e.id === updated.id ? updated : e))
+                            );
+                          }}
+                          className="h-8 px-3 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                        >
+                          <Award className="w-3.5 h-3.5" />
+                          <span>Approve &amp; Push Certificates</span>
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        );
+      })()}
+
       {/* Events Table */}
       <Card className="border border-slate-200/80 bg-white rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
@@ -562,11 +652,15 @@ export const AdminEvents: React.FC = () => {
                               className={`p-1.5 rounded-lg ${
                                 extractPublicReleaseConfig(evt).dutyLeavePublished
                                   ? "text-emerald-700 bg-emerald-50 hover:bg-emerald-100"
+                                  : extractPublicReleaseConfig(evt).dutyLeaveSubmittedToAdmin
+                                  ? "text-amber-700 bg-amber-50 hover:bg-amber-100 ring-1 ring-amber-300"
                                   : "text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
                               }`}
                               title={
                                 extractPublicReleaseConfig(evt).dutyLeavePublished
                                   ? "Duty Leave (Published to Public View)"
+                                  : extractPublicReleaseConfig(evt).dutyLeaveSubmittedToAdmin
+                                  ? "ExeCom Submitted Duty Leave — Click to Review & Push to Public View"
                                   : "Manage Duty Leave & Push to Public View"
                               }
                             >
@@ -577,9 +671,13 @@ export const AdminEvents: React.FC = () => {
                                 const rel = extractPublicReleaseConfig(evt);
                                 const updated = await updateEventPublicRelease(evt, {
                                   certificatesPublished: !rel.certificatesPublished,
+                                  certificatesSubmittedToAdmin: false,
                                   certificatesPushedAt: !rel.certificatesPublished
                                     ? new Date().toISOString()
                                     : rel.certificatesPushedAt,
+                                  certificatesPushedBy: !rel.certificatesPublished
+                                    ? user?.full_name || user?.email || "Admin / Lead"
+                                    : rel.certificatesPushedBy,
                                 });
                                 setEvents((prev) =>
                                   prev.map((e) => (e.id === updated.id ? updated : e))
@@ -587,12 +685,16 @@ export const AdminEvents: React.FC = () => {
                               }}
                               className={`p-1.5 rounded-lg ${
                                 extractPublicReleaseConfig(evt).certificatesPublished
-                                  ? "text-amber-700 bg-amber-50 hover:bg-amber-100"
+                                  ? "text-emerald-700 bg-emerald-50 hover:bg-emerald-100"
+                                  : extractPublicReleaseConfig(evt).certificatesSubmittedToAdmin
+                                  ? "text-amber-700 bg-amber-50 hover:bg-amber-100 ring-1 ring-amber-300"
                                   : "text-slate-400 hover:text-amber-700 hover:bg-amber-50"
                               }`}
                               title={
                                 extractPublicReleaseConfig(evt).certificatesPublished
                                   ? "Public Certificates: Live (Click to hide)"
+                                  : extractPublicReleaseConfig(evt).certificatesSubmittedToAdmin
+                                  ? "ExeCom Submitted Certificates — Click to Push to Public View"
                                   : "Push Certificates to Public View"
                               }
                             >
@@ -1418,6 +1520,7 @@ export const AdminEvents: React.FC = () => {
         isOpen={Boolean(attendeesEvent)}
         onClose={() => setAttendeesEvent(null)}
         event={attendeesEvent}
+        releaseMode="admin"
         onEventUpdated={(updated) => {
           setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
           setAttendeesEvent(updated);
@@ -1443,6 +1546,7 @@ export const AdminEvents: React.FC = () => {
             <DutyLeaveGeneratorPanel
               events={events}
               selectedEventId={dutyLeaveEvent.id}
+              releaseMode="admin"
               onSelectEventId={(id) => {
                 const found = events.find((e) => e.id === id) || null;
                 setDutyLeaveEvent(found);

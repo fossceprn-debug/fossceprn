@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
+import { useAuth } from "@/lib/authContext";
 import { getEventRegistrations, checkInAttendee, updateAttendeeAttendance, updateEventAdmin, updateEventPublicRelease } from "@/lib/adminService";
 import { extractPublicReleaseConfig } from "@/lib/publicRelease";
 import { resendRegistrationTicket } from "@/lib/emailService";
@@ -46,6 +47,7 @@ interface EventAttendeesModalProps {
   onClose: () => void;
   event: EventItem | null;
   onEventUpdated?: (updatedEvent: EventItem) => void;
+  releaseMode?: "execom" | "admin";
 }
 
 function playBeepSound() {
@@ -71,7 +73,11 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
   onClose,
   event,
   onEventUpdated,
+  releaseMode = "execom",
 }) => {
+  const { user, isAdmin } = useAuth();
+  const canPublishToPublic = releaseMode === "admin" && isAdmin;
+  const submitterName = user?.full_name || user?.email || "ExeCom Coordinator";
   const [registrations, setRegistrations] = useState<EventRegistration[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -1137,41 +1143,89 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                   </Button>
                   {event && (() => {
                     const rel = extractPublicReleaseConfig(event);
+                    if (canPublishToPublic) {
+                      return (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={async () => {
+                            try {
+                              const updated = await updateEventPublicRelease(event, {
+                                certificatesPublished: !rel.certificatesPublished,
+                                certificatesSubmittedToAdmin: false,
+                                certificatesPushedAt: !rel.certificatesPublished
+                                  ? new Date().toISOString()
+                                  : rel.certificatesPushedAt,
+                                certificatesPushedBy: !rel.certificatesPublished
+                                  ? submitterName
+                                  : rel.certificatesPushedBy,
+                              });
+                              onEventUpdated?.(updated);
+                              setActionAlert({
+                                type: "success",
+                                text: !rel.certificatesPublished
+                                  ? "Certificates pushed to Public View!"
+                                  : "Certificates hidden from Public View.",
+                              });
+                            } catch (err: any) {
+                              setActionAlert({
+                                type: "error",
+                                text: err?.message || "Failed to update public status.",
+                              });
+                            }
+                          }}
+                          className={`h-9 px-3.5 text-xs font-bold rounded-xl gap-1.5 ${
+                            rel.certificatesPublished
+                              ? "border-rose-200 text-rose-700 bg-white hover:bg-rose-50"
+                              : "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                          }`}
+                        >
+                          <Globe className="w-3.5 h-3.5" />
+                          <span>
+                            {rel.certificatesPublished ? "Hide from Public" : "Push to Public View"}
+                          </span>
+                        </Button>
+                      );
+                    }
                     return (
                       <Button
                         variant="outline"
                         size="sm"
+                        disabled={rel.certificatesPublished || rel.certificatesSubmittedToAdmin}
                         onClick={async () => {
                           try {
                             const updated = await updateEventPublicRelease(event, {
-                              certificatesPublished: !rel.certificatesPublished,
-                              certificatesPushedAt: !rel.certificatesPublished
-                                ? new Date().toISOString()
-                                : rel.certificatesPushedAt,
+                              certificatesSubmittedToAdmin: true,
+                              certificatesSubmittedAt: new Date().toISOString(),
+                              certificatesSubmittedBy: submitterName,
                             });
                             onEventUpdated?.(updated);
                             setActionAlert({
                               type: "success",
-                              text: !rel.certificatesPublished
-                                ? "Certificates pushed to Public View!"
-                                : "Certificates hidden from Public View.",
+                              text: "Certificates submitted to Admin / Lead for public approval!",
                             });
                           } catch (err: any) {
                             setActionAlert({
                               type: "error",
-                              text: err?.message || "Failed to update public status.",
+                              text: err?.message || "Failed to submit to Admin / Lead.",
                             });
                           }
                         }}
                         className={`h-9 px-3.5 text-xs font-bold rounded-xl gap-1.5 ${
                           rel.certificatesPublished
-                            ? "border-rose-200 text-rose-700 bg-white hover:bg-rose-50"
-                            : "border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                            ? "border-emerald-300 text-emerald-800 bg-emerald-50"
+                            : rel.certificatesSubmittedToAdmin
+                            ? "border-amber-300 text-amber-800 bg-amber-50"
+                            : "border-slate-300 text-slate-800 bg-white hover:bg-slate-100"
                         }`}
                       >
-                        <Globe className="w-3.5 h-3.5" />
+                        <Send className="w-3.5 h-3.5" />
                         <span>
-                          {rel.certificatesPublished ? "Hide from Public" : "Push to Public View"}
+                          {rel.certificatesPublished
+                            ? "Live on Public View"
+                            : rel.certificatesSubmittedToAdmin
+                            ? "Submitted to Admin / Lead"
+                            : "Submit to Admin / Lead"}
                         </span>
                       </Button>
                     );
