@@ -24,6 +24,8 @@ import {
   Award,
   MessageCircle,
   Globe,
+  Palette,
+  Inbox,
 } from "lucide-react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Card, CardContent } from "@/components/ui/card";
@@ -378,14 +380,28 @@ export const AdminEvents: React.FC = () => {
       title="Event Management"
       subtitle="Create, edit, schedule, and publish chapter workshops, bootcamps, and hackathons."
       actions={
-        <Button
-          size="sm"
-          onClick={handleOpenCreate}
-          className="h-9 gap-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Create Event</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="sm" className="h-9 gap-1.5 text-xs font-semibold">
+            <Link to="/admin/messages">
+              <Inbox className="w-3.5 h-3.5 text-amber-600" />
+              <span>Messages</span>
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm" className="h-9 gap-1.5 text-xs font-semibold">
+            <Link to="/admin/certificates">
+              <Palette className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Certificate Studio</span>
+            </Link>
+          </Button>
+          <Button
+            size="sm"
+            onClick={handleOpenCreate}
+            className="h-9 gap-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Create Event</span>
+          </Button>
+        </div>
       }
     >
       {/* Search & Filter Bar */}
@@ -700,6 +716,13 @@ export const AdminEvents: React.FC = () => {
                             >
                               <Award className="w-3.5 h-3.5" />
                             </button>
+                            <Link
+                              to={`/admin/certificates?event=${evt.id}`}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 inline-flex items-center justify-center"
+                              title="Open Certificate Studio & Color Editor"
+                            >
+                              <Palette className="w-3.5 h-3.5" />
+                            </Link>
                             <button
                               onClick={() => setClearRegConfirmEvent(evt)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50"

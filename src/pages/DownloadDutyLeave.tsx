@@ -135,7 +135,7 @@ export const DownloadDutyLeave: React.FC = () => {
     setSemFilter("ALL");
 
     if (snapshot?.students && snapshot.students.length > 0) {
-      setStudents(snapshot.students);
+      setStudents(snapshot.students.filter((s) => s.included !== false));
       setLoading(false);
       setErrorMsg("");
       return;

@@ -88,6 +88,7 @@ import { resendRegistrationTicket } from "@/lib/emailService";
 import { generateTicketPdf } from "@/lib/passGenerator";
 import { generateAttendeeCertificate, generateAllCertificatesZip } from "@/lib/certificateGenerator";
 import { DutyLeaveGeneratorPanel } from "@/components/execom/DutyLeaveGeneratorPanel";
+import { CertificateEditorPanel } from "@/components/execom/CertificateEditorPanel";
 import QRCode from "qrcode";
 import type {
   EventItem,
@@ -106,6 +107,7 @@ export type ExecomDashboardTab =
   | "scanner"
   | "participants"
   | "dutyleave"
+  | "certificates"
   | "calendar"
   | "team"
   | "announcements";
@@ -167,6 +169,7 @@ export const ExecomDashboard: React.FC = () => {
     "scanner",
     "participants",
     "dutyleave",
+    "certificates",
     "calendar",
     "team",
     "announcements",
@@ -371,6 +374,7 @@ export const ExecomDashboard: React.FC = () => {
   // --------------------------------------------------------------------------
   const [selectedParticipantEventId, setSelectedParticipantEventId] = useState<string>("");
   const [selectedDutyLeaveEventId, setSelectedDutyLeaveEventId] = useState<string>("");
+  const [selectedCertificateEventId, setSelectedCertificateEventId] = useState<string>("");
   const [participantRegistrations, setParticipantRegistrations] = useState<EventRegistration[]>([]);
   const [loadingParticipants, setLoadingParticipants] = useState(false);
   const [participantSearch, setParticipantSearch] = useState("");
@@ -954,10 +958,12 @@ export const ExecomDashboard: React.FC = () => {
           setSelectedScanEventId((prev) => prev || userEvent.id);
           setSelectedParticipantEventId((prev) => prev || userEvent.id);
           setSelectedDutyLeaveEventId((prev) => prev || userEvent.id);
+          setSelectedCertificateEventId((prev) => prev || userEvent.id);
         } else {
           setSelectedScanEventId((prev) => prev || "");
           setSelectedParticipantEventId((prev) => prev || "");
           setSelectedDutyLeaveEventId((prev) => prev || "");
+          setSelectedCertificateEventId((prev) => prev || "");
         }
       }
     } catch (err) {
@@ -1218,10 +1224,10 @@ export const ExecomDashboard: React.FC = () => {
       {/* TOP HEADER BAR (Static - Pinned to top) */}
       {/* ------------------------------------------------------------------ */}
       <header className="shrink-0 sticky top-0 z-30 bg-white border-b border-slate-200/80 shadow-xs w-full max-w-full select-none">
-        <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           {/* Brand & Portal Title */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <Link to="/" className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <Link to="/" className="flex items-center gap-2.5 shrink-0">
               <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white font-extrabold text-sm shadow-xs">
                 F
               </div>
@@ -1235,21 +1241,21 @@ export const ExecomDashboard: React.FC = () => {
               </div>
             </Link>
 
-            <span className="hidden sm:inline-block h-4 w-px bg-slate-200 mx-1" />
+            <span className="hidden sm:inline-block h-4 w-px bg-slate-200 mx-1 shrink-0" />
 
-            <Badge variant="outline" className="hidden lg:inline-flex bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold py-0.5 px-2">
+            <Badge variant="outline" className="hidden lg:inline-flex bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold py-0.5 px-2 whitespace-nowrap shrink-0">
               EXECOM DASHBOARD
             </Badge>
           </div>
 
           {/* Right User Bar & Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {/* Quick QR Scanner Button */}
             <Button
               onClick={() => setActiveTab("scanner")}
               variant="outline"
               size="sm"
-              className="text-xs h-8 gap-1 sm:gap-1.5 border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-bold px-2.5 sm:px-3"
+              className="text-xs h-8 gap-1.5 border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-bold px-2.5 sm:px-3 whitespace-nowrap"
               title="Launch Live Event QR Scanner"
             >
               <QrCode className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1258,27 +1264,27 @@ export const ExecomDashboard: React.FC = () => {
 
             {/* If Admin, allow quick toggle */}
             {isAdmin && (
-              <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex text-xs h-8 gap-1.5 border-slate-300">
+              <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex text-xs h-8 gap-1.5 border-slate-300 px-3 whitespace-nowrap">
                 <Link to="/admin">
-                  <Shield className="w-3.5 h-3.5 text-emerald-600" />
+                  <Shield className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   <span>Admin</span>
                 </Link>
               </Button>
             )}
 
-            <Button asChild variant="ghost" size="sm" className="text-xs h-8 text-slate-600 hover:text-slate-900 gap-1 px-2 sm:px-3">
+            <Button asChild variant="ghost" size="sm" className="text-xs h-8 text-slate-600 hover:text-slate-900 gap-1.5 px-2.5 sm:px-3 whitespace-nowrap">
               <Link to="/">
                 <span className="hidden sm:inline">Public Site</span>
                 <span className="sm:hidden text-[11px]">Site</span>
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               </Link>
             </Button>
 
-            <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+            <div className="h-4 w-px bg-slate-200 hidden sm:block shrink-0" />
 
             {/* User Info */}
-            <div className="hidden md:flex items-center gap-2 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-              <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-[11px]">
+            <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs whitespace-nowrap">
+              <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-[11px] shrink-0">
                 {user?.full_name ? user.full_name[0].toUpperCase() : "E"}
               </div>
               <span className="font-semibold text-slate-700 max-w-[120px] truncate">
@@ -1293,265 +1299,270 @@ export const ExecomDashboard: React.FC = () => {
                 await logout();
                 navigate("/login");
               }}
-              className="text-xs h-8 text-slate-500 hover:text-rose-600 hover:bg-rose-50 gap-1 px-2"
+              className="text-xs h-8 text-slate-500 hover:text-rose-600 hover:bg-rose-50 gap-1.5 px-2.5 whitespace-nowrap"
               title="Sign Out"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Logout</span>
             </Button>
           </div>
         </div>
 
-        {/* Tab Navigation Navigation Strip */}
-        <div className="bg-slate-50/80 border-t border-slate-200/60 px-3 sm:px-6 lg:px-8 w-full max-w-full">
-          {/* Mobile Dropdown Tab Selector (Replaces horizontal scrolling) */}
-          <div className="md:hidden py-2 relative">
-            <button
-              type="button"
-              onClick={() => setMobileTabDropdownOpen(!mobileTabDropdownOpen)}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 shadow-xs text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              aria-expanded={mobileTabDropdownOpen}
-            >
-              <div className="flex items-center gap-2 truncate">
-                {activeTab === "events" && <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />}
-                {activeTab === "scanner" && <QrCode className="w-4 h-4 text-emerald-600 shrink-0" />}
-                {activeTab === "participants" && <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />}
-                {activeTab === "dutyleave" && <FileText className="w-4 h-4 text-emerald-600 shrink-0" />}
-                {activeTab === "calendar" && <CalendarDays className="w-4 h-4 text-emerald-600 shrink-0" />}
-                {activeTab === "team" && <Users className="w-4 h-4 text-emerald-600 shrink-0" />}
-                {activeTab === "announcements" && <Megaphone className="w-4 h-4 text-emerald-600 shrink-0" />}
-                <span className="truncate">
-                  {activeTab === "events" && "Events & Workshops"}
-                  {activeTab === "scanner" && "Event QR Scanner"}
-                  {activeTab === "participants" && "Participants List"}
-                  {activeTab === "dutyleave" && "Duty Leave Generator"}
-                  {activeTab === "calendar" && "Activity Calendar"}
-                  {activeTab === "team" && "ExeCom Team Directory"}
-                  {activeTab === "announcements" && "Broadcast Announcements"}
-                </span>
-                {activeTab === "events" && (
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-emerald-100 text-emerald-800">
-                    {events.length}
+        {/* Tab Navigation Strip */}
+        <div className="bg-slate-50/80 border-t border-slate-200/60 w-full max-w-full">
+          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            {/* Mobile Dropdown Tab Selector */}
+            <div className="md:hidden py-2 relative">
+              <button
+                type="button"
+                onClick={() => setMobileTabDropdownOpen(!mobileTabDropdownOpen)}
+                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 shadow-xs text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                aria-expanded={mobileTabDropdownOpen}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {activeTab === "events" && <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  {activeTab === "scanner" && <QrCode className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  {activeTab === "participants" && <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  {activeTab === "dutyleave" && <FileText className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  {activeTab === "certificates" && <Award className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  {activeTab === "calendar" && <CalendarDays className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  {activeTab === "team" && <Users className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  {activeTab === "announcements" && <Megaphone className="w-4 h-4 text-emerald-600 shrink-0" />}
+                  <span className="truncate">
+                    {activeTab === "events" && "Events & Workshops"}
+                    {activeTab === "scanner" && "Event QR Scanner"}
+                    {activeTab === "participants" && "Participants List"}
+                    {activeTab === "dutyleave" && "Duty Leave Generator"}
+                    {activeTab === "certificates" && "Certificate Studio"}
+                    {activeTab === "calendar" && "Activity Calendar"}
+                    {activeTab === "team" && "ExeCom Team Directory"}
+                    {activeTab === "announcements" && "Broadcast Announcements"}
                   </span>
-                )}
-                {activeTab === "calendar" && (
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-emerald-100 text-emerald-800">
-                    {upcomingActivitiesCount}
-                  </span>
-                )}
-                {activeTab === "team" && (
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-emerald-100 text-emerald-800">
-                    {execomMembers.length}
-                  </span>
-                )}
-              </div>
-              <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${mobileTabDropdownOpen ? "rotate-180" : ""}`} />
-            </button>
+                </div>
+                <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${mobileTabDropdownOpen ? "rotate-180" : ""}`} />
+              </button>
 
-            {mobileTabDropdownOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setMobileTabDropdownOpen(false)}
-                />
-                <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden py-1 divide-y divide-slate-100">
-                  <button
-                    onClick={() => { setActiveTab("events"); setMobileTabDropdownOpen(false); }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
-                      activeTab === "events" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Calendar className="w-4 h-4 text-slate-500" />
-                      <span>Events & Workshops</span>
-                    </div>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600">
-                      {events.length}
-                    </span>
-                  </button>
+              {mobileTabDropdownOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setMobileTabDropdownOpen(false)}
+                  />
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden py-1 divide-y divide-slate-100">
+                    <button
+                      onClick={() => { setActiveTab("events"); setMobileTabDropdownOpen(false); }}
+                      className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
+                        activeTab === "events" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Calendar className="w-4 h-4 text-slate-500" />
+                        <span>Events & Workshops</span>
+                      </div>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600">
+                        {events.length}
+                      </span>
+                    </button>
 
-                  <button
-                    onClick={() => { setActiveTab("scanner"); setMobileTabDropdownOpen(false); }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
-                      activeTab === "scanner" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
+                    <button
+                      onClick={() => { setActiveTab("scanner"); setMobileTabDropdownOpen(false); }}
+                      className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold ${
+                        activeTab === "scanner" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
                       <QrCode className="w-4 h-4 text-slate-500" />
                       <span>Event QR Scanner</span>
-                    </div>
-                  </button>
+                    </button>
 
-                  <button
-                    onClick={() => { setActiveTab("participants"); setMobileTabDropdownOpen(false); }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
-                      activeTab === "participants" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
+                    <button
+                      onClick={() => { setActiveTab("participants"); setMobileTabDropdownOpen(false); }}
+                      className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold ${
+                        activeTab === "participants" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
                       <UserCheck className="w-4 h-4 text-slate-500" />
                       <span>Participants List</span>
-                    </div>
-                  </button>
+                    </button>
 
-                  <button
-                    onClick={() => { setActiveTab("dutyleave"); setMobileTabDropdownOpen(false); }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
-                      activeTab === "dutyleave" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
+                    <button
+                      onClick={() => { setActiveTab("dutyleave"); setMobileTabDropdownOpen(false); }}
+                      className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold ${
+                        activeTab === "dutyleave" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
                       <FileText className="w-4 h-4 text-slate-500" />
                       <span>Duty Leave</span>
-                    </div>
-                  </button>
+                    </button>
 
-                  <button
-                    onClick={() => { setActiveTab("calendar"); setMobileTabDropdownOpen(false); }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
-                      activeTab === "calendar" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <CalendarDays className="w-4 h-4 text-slate-500" />
-                      <span>Activity Calendar</span>
-                    </div>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600">
-                      {upcomingActivitiesCount}
-                    </span>
-                  </button>
+                    <button
+                      onClick={() => { setActiveTab("certificates"); setMobileTabDropdownOpen(false); }}
+                      className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold ${
+                        activeTab === "certificates" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <Award className="w-4 h-4 text-slate-500" />
+                      <span>Certificate Studio</span>
+                    </button>
 
-                  <button
-                    onClick={() => { setActiveTab("team"); setMobileTabDropdownOpen(false); }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
-                      activeTab === "team" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Users className="w-4 h-4 text-slate-500" />
-                      <span>ExeCom Team Directory</span>
-                    </div>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600">
-                      {execomMembers.length}
-                    </span>
-                  </button>
+                    <button
+                      onClick={() => { setActiveTab("calendar"); setMobileTabDropdownOpen(false); }}
+                      className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
+                        activeTab === "calendar" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <CalendarDays className="w-4 h-4 text-slate-500" />
+                        <span>Activity Calendar</span>
+                      </div>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600">
+                        {upcomingActivitiesCount}
+                      </span>
+                    </button>
 
-                  <button
-                    onClick={() => { setActiveTab("announcements"); setMobileTabDropdownOpen(false); }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
-                      activeTab === "announcements" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
+                    <button
+                      onClick={() => { setActiveTab("team"); setMobileTabDropdownOpen(false); }}
+                      className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold ${
+                        activeTab === "team" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Users className="w-4 h-4 text-slate-500" />
+                        <span>ExeCom Team Directory</span>
+                      </div>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600">
+                        {execomMembers.length}
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => { setActiveTab("announcements"); setMobileTabDropdownOpen(false); }}
+                      className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold ${
+                        activeTab === "announcements" ? "bg-emerald-50 text-emerald-800 font-bold" : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
                       <Megaphone className="w-4 h-4 text-slate-500" />
                       <span>Broadcast Announcements</span>
-                    </div>
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
 
-          {/* Desktop Horizontal Tabs */}
-          <div className="hidden md:flex w-full max-w-7xl mx-auto items-center gap-2 overflow-x-auto py-2">
-            <button
-              onClick={() => setActiveTab("events")}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "events"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Events & Workshops</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                activeTab === "events" ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600"
-              }`}>
-                {events.length}
-              </span>
-            </button>
+            {/* Desktop Horizontal Tabs — evenly spaced and aligned */}
+            <nav className="hidden md:flex items-center justify-between gap-2 overflow-x-auto py-2.5">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setActiveTab("events")}
+                  className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap ${
+                    activeTab === "events"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5 shrink-0" />
+                  <span>Events &amp; Workshops</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                    activeTab === "events" ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600"
+                  }`}>
+                    {events.length}
+                  </span>
+                </button>
 
-            <button
-              onClick={() => setActiveTab("scanner")}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "scanner"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
-              }`}
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span>Event QR Scanner</span>
-            </button>
+                <button
+                  onClick={() => setActiveTab("scanner")}
+                  className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap ${
+                    activeTab === "scanner"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                  }`}
+                >
+                  <QrCode className="w-3.5 h-3.5 shrink-0" />
+                  <span>QR Scanner</span>
+                </button>
 
-            <button
-              onClick={() => setActiveTab("participants")}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "participants"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
-              }`}
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>Participants List</span>
-            </button>
+                <button
+                  onClick={() => setActiveTab("participants")}
+                  className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap ${
+                    activeTab === "participants"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Participants</span>
+                </button>
 
-            <button
-              onClick={() => setActiveTab("dutyleave")}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                activeTab === "dutyleave"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Duty Leave</span>
-            </button>
+                <button
+                  onClick={() => setActiveTab("dutyleave")}
+                  className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap ${
+                    activeTab === "dutyleave"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>Duty Leave</span>
+                </button>
 
-            <button
-              onClick={() => setActiveTab("calendar")}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "calendar"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
-              }`}
-            >
-              <CalendarDays className="w-3.5 h-3.5" />
-              <span>Activity Calendar</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                activeTab === "calendar" ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600"
-              }`}>
-                {upcomingActivitiesCount}
-              </span>
-            </button>
+                <button
+                  onClick={() => setActiveTab("certificates")}
+                  className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap ${
+                    activeTab === "certificates"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                  }`}
+                >
+                  <Award className="w-3.5 h-3.5 shrink-0" />
+                  <span>Certificates</span>
+                </button>
 
-            <button
-              onClick={() => setActiveTab("team")}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "team"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>ExeCom Team Directory</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                activeTab === "team" ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600"
-              }`}>
-                {execomMembers.length}
-              </span>
-            </button>
+                <button
+                  onClick={() => setActiveTab("calendar")}
+                  className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap ${
+                    activeTab === "calendar"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                  }`}
+                >
+                  <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                  <span>Calendar</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                    activeTab === "calendar" ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600"
+                  }`}>
+                    {upcomingActivitiesCount}
+                  </span>
+                </button>
 
-            <button
-              onClick={() => setActiveTab("announcements")}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "announcements"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
-              }`}
-            >
-              <Megaphone className="w-3.5 h-3.5" />
-              <span>Announcements</span>
-            </button>
+                <button
+                  onClick={() => setActiveTab("team")}
+                  className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap ${
+                    activeTab === "team"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5 shrink-0" />
+                  <span>Team</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                    activeTab === "team" ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-600"
+                  }`}>
+                    {execomMembers.length}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => setActiveTab("announcements")}
+                  className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap ${
+                    activeTab === "announcements"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200"
+                  }`}
+                >
+                  <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                  <span>Announcements</span>
+                </button>
+              </div>
+            </nav>
           </div>
         </div>
       </header>
@@ -2009,6 +2020,20 @@ export const ExecomDashboard: React.FC = () => {
                               <FileText className="w-3.5 h-3.5 mr-1 text-emerald-600" />
                               <span>Duty Leave</span>
                             </Button>
+
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedCertificateEventId(evt.id);
+                                setActiveTab("certificates");
+                              }}
+                              className="h-7 px-2 text-xs font-bold text-amber-800 border-amber-200 bg-white hover:bg-amber-50"
+                              title="Customize certificate colors & prepare certificates"
+                            >
+                              <Award className="w-3.5 h-3.5 mr-1 text-amber-600" />
+                              <span>Certificates</span>
+                            </Button>
                           </>
                         )}
 
@@ -2438,12 +2463,15 @@ export const ExecomDashboard: React.FC = () => {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => setAttendeesEvent(curEvt)}
+                          onClick={() => {
+                            setSelectedCertificateEventId(curEvt.id);
+                            setActiveTab("certificates");
+                          }}
                           className="h-9 px-3 text-xs font-bold gap-1.5 border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100"
-                          title="Generate certificates for attended participants"
+                          title="Open Certificate Studio to customize colors & preview certificates"
                         >
                           <Award className="w-3.5 h-3.5 text-amber-600" />
-                          <span>Certificates ({attendedCount})</span>
+                          <span>Certificate Studio ({attendedCount})</span>
                         </Button>
 
                         <Button
@@ -2896,6 +2924,21 @@ export const ExecomDashboard: React.FC = () => {
             events={isAdmin ? events : events.filter((e) => canManageEventAttendees(e))}
             selectedEventId={selectedDutyLeaveEventId}
             onSelectEventId={setSelectedDutyLeaveEventId}
+            releaseMode="execom"
+            onEventUpdated={(updated) =>
+              setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+            }
+          />
+        )}
+
+        {/* ================================================================ */}
+        {/* TAB: CERTIFICATE STUDIO & COLOR EDITOR */}
+        {/* ================================================================ */}
+        {activeTab === "certificates" && (
+          <CertificateEditorPanel
+            events={isAdmin ? events : events.filter((e) => canManageEventAttendees(e))}
+            selectedEventId={selectedCertificateEventId}
+            onSelectEventId={setSelectedCertificateEventId}
             releaseMode="execom"
             onEventUpdated={(updated) =>
               setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
@@ -3833,6 +3876,8 @@ export const ExecomDashboard: React.FC = () => {
             <UserCheck className="w-6 h-6" />
           ) : activeTab === "dutyleave" ? (
             <FileText className="w-6 h-6" />
+          ) : activeTab === "certificates" ? (
+            <Award className="w-6 h-6" />
           ) : activeTab === "calendar" ? (
             <CalendarDays className="w-6 h-6" />
           ) : activeTab === "team" ? (
@@ -3899,6 +3944,16 @@ export const ExecomDashboard: React.FC = () => {
               >
                 <FileText className="w-4 h-4" />
                 <span>Duty Leave</span>
+              </button>
+
+              <button
+                onClick={() => { setActiveTab("certificates"); setMobileFloatingMenuOpen(false); }}
+                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold ${
+                  activeTab === "certificates" ? "bg-emerald-600 text-white font-bold" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <Award className="w-4 h-4" />
+                <span>Certificate Studio</span>
               </button>
 
               <button

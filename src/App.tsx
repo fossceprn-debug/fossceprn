@@ -32,6 +32,8 @@ import { AdminCalendar } from "@/pages/admin/AdminCalendar";
 import AdminMembers from "@/pages/admin/AdminMembers";
 import AdminExecom from "@/pages/admin/AdminExecom";
 import AdminEvents from "@/pages/admin/AdminEvents";
+import AdminCertificates from "@/pages/admin/AdminCertificates";
+import AdminMessages from "@/pages/admin/AdminMessages";
 import AdminProjects from "@/pages/admin/AdminProjects";
 import AdminGallery from "@/pages/admin/AdminGallery";
 import AdminAnnouncements from "@/pages/admin/AdminAnnouncements";
@@ -152,6 +154,22 @@ export function App() {
               element={
                 <AdminProtectedRoute>
                   <AdminEvents />
+                </AdminProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/certificates"
+              element={
+                <AdminProtectedRoute>
+                  <AdminCertificates />
+                </AdminProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/messages"
+              element={
+                <AdminProtectedRoute>
+                  <AdminMessages />
                 </AdminProtectedRoute>
               }
             />

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   FileText,
   Download,
@@ -22,6 +22,7 @@ import {
   EyeOff,
   Award,
   Send,
+  Save,
 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import { Card } from "@/components/ui/card";
@@ -108,6 +109,10 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
   const [downloadingGroupKey, setDownloadingGroupKey] = useState<string | null>(null);
   const [pushingPublic, setPushingPublic] = useState(false);
   const [togglingCertsPublic, setTogglingCertsPublic] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftState, setDraftState] = useState<"idle" | "unsaved" | "saving" | "saved">("idle");
+  const isHydratingRef = useRef(true);
+  const autoSaveTimerRef = useRef<number | null>(null);
   const [alert, setAlert] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const [previewTitle, setPreviewTitle] = useState("");
@@ -145,7 +150,7 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
           return [...mergedAttended, ...manuals];
         });
       } else if (snap && Array.isArray(snap.students) && snap.students.length > 0) {
-        // Hydrate from previously pushed coordinator snapshot + include any newly checked-in attendees
+        // Hydrate from previously saved/pushed coordinator snapshot + include any newly checked-in attendees
         const snapMap = new Map(snap.students.map((s) => [s.registrationId, s]));
         const mergedAttended = attended.map((a) => snapMap.get(a.registrationId) || a);
         const snapManuals = snap.students.filter((s) => s.registrationId.startsWith("manual_"));
@@ -158,11 +163,21 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
       setAlert({ type: "error", text: err?.message || "Failed to load event attendees." });
     } finally {
       setLoading(false);
+      window.setTimeout(() => {
+        isHydratingRef.current = false;
+      }, 50);
     }
   };
 
   // Auto-populate form fields & attended students whenever selected event changes
   useEffect(() => {
+    isHydratingRef.current = true;
+    setDraftState("idle");
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+
     if (selectedEvent) {
       const snap = extractPublicReleaseConfig(selectedEvent).dutyLeaveSnapshot;
       setEventTitle(snap?.eventTitle || selectedEvent.title || "");
@@ -177,8 +192,63 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
       setPeriod("");
       setStudents([]);
       setTotalRegistered(0);
+      isHydratingRef.current = false;
     }
   }, [selectedEvent?.id]);
+
+  // Persist edited Duty Leave fields & student edits cleanly (explicit + debounced auto-save)
+  const saveDutyLeaveEdits = async (showBanner = false) => {
+    if (!selectedEvent) return;
+    setSavingDraft(true);
+    setDraftState("saving");
+    try {
+      const updated = await updateEventPublicRelease(selectedEvent, {
+        dutyLeaveSnapshot: {
+          eventTitle: eventTitle.trim() || selectedEvent.title || "FOSS Event",
+          eventDate,
+          subject,
+          period,
+          students,
+          pushedAt: new Date().toISOString(),
+          pushedBy: submittedByName,
+        },
+      });
+      onEventUpdated?.(updated);
+      setDraftState("saved");
+      if (showBanner) {
+        setAlert({
+          type: "success",
+          text: "All Duty Leave edits (details & student list) have been saved.",
+        });
+      }
+    } catch (err: any) {
+      setDraftState("unsaved");
+      if (showBanner) {
+        setAlert({
+          type: "error",
+          text: err?.message || "Failed to save Duty Leave edits.",
+        });
+      }
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isHydratingRef.current || !selectedEvent || loading) return;
+    setDraftState("unsaved");
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+    }
+    autoSaveTimerRef.current = window.setTimeout(() => {
+      saveDutyLeaveEdits(false);
+    }, 800);
+    return () => {
+      if (autoSaveTimerRef.current) {
+        window.clearTimeout(autoSaveTimerRef.current);
+      }
+    };
+  }, [eventTitle, eventDate, subject, period, students]);
 
   const config: DutyLeaveFormConfig = useMemo(
     () => ({
@@ -542,6 +612,35 @@ export const DutyLeaveGeneratorPanel: React.FC<DutyLeaveGeneratorPanelProps> = (
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => saveDutyLeaveEdits(true)}
+              disabled={savingDraft || !selectedEvent}
+              className={`h-9 px-3 text-xs font-bold gap-1.5 ${
+                draftState === "saved"
+                  ? "border-emerald-300 text-emerald-700 bg-emerald-50"
+                  : draftState === "unsaved"
+                  ? "border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100"
+                  : "border-slate-200 text-slate-700"
+              }`}
+              title="Save edits to event title, date, subject, period, and students"
+            >
+              {savingDraft ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {savingDraft
+                  ? "Saving..."
+                  : draftState === "saved"
+                  ? "Saved"
+                  : "Save Edits"}
+              </span>
             </Button>
 
             <Button

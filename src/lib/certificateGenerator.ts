@@ -21,6 +21,11 @@ import QRCode from "qrcode";
 import JSZip from "jszip";
 import type { EventItem, EventRegistration } from "@/types";
 import { syncCertificateToDrive } from "./driveSync";
+import {
+  DEFAULT_CERTIFICATE_THEME,
+  extractPublicReleaseConfig,
+  type CertificateThemeConfig,
+} from "./publicRelease";
 
 import {
   crestLogoBase64,
@@ -38,6 +43,7 @@ import {
 export interface CertificateOptions {
   event: EventItem;
   attendee: EventRegistration;
+  themeOverride?: Partial<CertificateThemeConfig> | null;
 }
 
 export interface GeneratedCertificate {
@@ -79,25 +85,109 @@ const sx = (v: number) => v * SX;
 const sy = (v: number) => v * SY;
 const su = (v: number) => v * SU;
 
-const PAPER_TOP = "#FBFCF5";
-const PAPER_BOTTOM = "#F8F9F1";
-const PAPER_BASE = "#FAFBF4";
-const PANEL_LEFT_HEX = "#00683B";
-const PANEL_RIGHT_HEX = "#004D30";
-const BORDER_GREEN = "#008A46";
-const ACCENT_GREEN = "#00994B";
 const BORDER_BLACK = "#191919";
-const GREEN = "#00683B";
-const MID_GREEN = "#008A46";
-const BRIGHT_GREEN = "#00994B";
-const NAME_GREEN = "#004D30";
-const SIDEBAR_LABEL = "#9FE2BF";
-const SIDEBAR_MUTED = "#B6E8CE";
 const BLACK = "#191919";
 const DARK = "#2D3C34";
 const SUBTEXT = "#4A5B52";
 const GRAY = "#6A7A71";
 const WHITE = "#FFFFFF";
+
+interface ResolvedCertTheme {
+  primaryColor: string;
+  darkColor: string;
+  accentColor: string;
+  borderColor: string;
+  paperBgColor: string;
+  titleText: string;
+  subtitleText: string;
+  recognitionText: string;
+  primaryRgb: [number, number, number];
+  darkRgb: [number, number, number];
+  accentRgb: [number, number, number];
+  borderRgb: [number, number, number];
+  paperRgb: [number, number, number];
+  panelTexPrimaryRgb: [number, number, number];
+  panelTexSecondaryRgb: [number, number, number];
+  sidebarLabelRgb: [number, number, number];
+  sidebarMutedRgb: [number, number, number];
+  sidebarLabelHex: string;
+  sidebarMutedHex: string;
+}
+
+function parseHexRgb(
+  hex: string | undefined,
+  fallback: [number, number, number]
+): [number, number, number] {
+  if (!hex || typeof hex !== "string") return fallback;
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function mixRgb(
+  a: [number, number, number],
+  b: [number, number, number],
+  t: number
+): [number, number, number] {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+function rgbToHex(rgb: [number, number, number]): string {
+  return (
+    "#" +
+    rgb.map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("")
+  );
+}
+
+function resolveCertTheme(
+  override?: Partial<CertificateThemeConfig> | null
+): ResolvedCertTheme {
+  const merged = {
+    ...DEFAULT_CERTIFICATE_THEME,
+    ...(override || {}),
+  };
+  const primaryRgb = parseHexRgb(merged.primaryColor, [0, 104, 59]);
+  const darkRgb = parseHexRgb(merged.darkColor, [0, 77, 48]);
+  const accentRgb = parseHexRgb(merged.accentColor, [0, 153, 75]);
+  const borderRgb = parseHexRgb(merged.borderColor, [0, 138, 70]);
+  const paperRgb = parseHexRgb(merged.paperBgColor, [250, 251, 244]);
+
+  const panelMid = mixRgb(primaryRgb, darkRgb, 0.35);
+  const panelTexPrimaryRgb = mixRgb(panelMid, accentRgb, 0.16);
+  const panelTexSecondaryRgb = mixRgb(panelMid, accentRgb, 0.13);
+  const sidebarLabelRgb = mixRgb(accentRgb, [255, 255, 255], 0.65);
+  const sidebarMutedRgb = mixRgb(accentRgb, [255, 255, 255], 0.78);
+
+  return {
+    primaryColor: rgbToHex(primaryRgb),
+    darkColor: rgbToHex(darkRgb),
+    accentColor: rgbToHex(accentRgb),
+    borderColor: rgbToHex(borderRgb),
+    paperBgColor: rgbToHex(paperRgb),
+    titleText: (merged.titleText || DEFAULT_CERTIFICATE_THEME.titleText || "CERTIFICATE OF PARTICIPATION").trim(),
+    subtitleText: (merged.subtitleText || DEFAULT_CERTIFICATE_THEME.subtitleText || "THIS CERTIFICATE IS PROUDLY PRESENTED TO").trim(),
+    recognitionText: (merged.recognitionText || DEFAULT_CERTIFICATE_THEME.recognitionText || "IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN").trim(),
+    primaryRgb,
+    darkRgb,
+    accentRgb,
+    borderRgb,
+    paperRgb,
+    panelTexPrimaryRgb,
+    panelTexSecondaryRgb,
+    sidebarLabelRgb,
+    sidebarMutedRgb,
+    sidebarLabelHex: rgbToHex(sidebarLabelRgb),
+    sidebarMutedHex: rgbToHex(sidebarMutedRgb),
+  };
+}
 
 // ============================================================================
 // SIGNATURES — ORDER
@@ -188,8 +278,13 @@ function containSize(
   };
 }
 
-async function prepareCleanImageForPdf(src: string): Promise<string> {
+const transparentLogoCache = new Map<string, string>();
+
+async function prepareTransparentLogo(src: string): Promise<string> {
   if (typeof document === "undefined") return src;
+  const cached = transparentLogoCache.get(src);
+  if (cached) return cached;
+
   try {
     const img = await loadImage(src);
     const canvas = document.createElement("canvas");
@@ -197,11 +292,33 @@ async function prepareCleanImageForPdf(src: string): Promise<string> {
     canvas.height = img.naturalHeight || img.height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return src;
-    // Fill pure white background to prevent any black background transparency bug in jsPDF
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0);
-    return canvas.toDataURL("image/jpeg", 0.95);
+
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imageData.data;
+
+    // Key out solid white/near-white logo backgrounds while keeping original logo colors crisp
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const maxChannel = Math.max(r, g, b);
+      const minChannel = Math.min(r, g, b);
+      const saturation = maxChannel - minChannel;
+
+      if (minChannel > 238 && saturation < 20) {
+        data[i + 3] = 0;
+      } else if (minChannel > 215 && saturation < 24) {
+        const factor = Math.max(0, Math.min(1, (242 - minChannel) / 27));
+        data[i + 3] = Math.round(data[i + 3] * factor);
+      }
+    }
+
+    ctx.putImageData(imageData, 0, 0);
+    const out = canvas.toDataURL("image/png");
+    transparentLogoCache.set(src, out);
+    return out;
   } catch {
     return src;
   }
@@ -216,8 +333,7 @@ async function addPdfImage(
   height: number
 ) {
   try {
-    const cleanSrc = await prepareCleanImageForPdf(src);
-    const img = await loadImage(cleanSrc);
+    const img = await loadImage(src);
 
     const size = containSize(
       img.naturalWidth || img.width,
@@ -230,8 +346,8 @@ async function addPdfImage(
     const finalY = y + (height - size.height) / 2;
 
     doc.addImage(
-      cleanSrc,
-      "JPEG",
+      src,
+      "PNG",
       finalX,
       finalY,
       size.width,
@@ -534,7 +650,8 @@ function drawPdfLogoBlock(
   x: number,
   y: number,
   scaleFactor: number,
-  isBlack: boolean
+  isBlack: boolean,
+  theme: ResolvedCertTheme
 ) {
   const w = su(60) * scaleFactor;
   const h = su(55) * scaleFactor;
@@ -543,11 +660,11 @@ function drawPdfLogoBlock(
   if (isBlack) {
     doc.setFillColor(25, 25, 25); // #191919
   } else {
-    doc.setFillColor(0, 153, 75); // #00994B
+    doc.setFillColor(...theme.accentRgb);
   }
   doc.roundedRect(x, y, w, h, rx, rx, "F");
 
-  doc.setFillColor(251, 252, 245); // #FBFCF5
+  doc.setFillColor(...theme.paperRgb);
   doc.circle(
     x + su(29) * scaleFactor,
     y + su(20) * scaleFactor,
@@ -560,10 +677,11 @@ function drawPdfLogoDiamond(
   doc: jsPDF,
   cx: number,
   cy: number,
-  scaleFactor: number
+  scaleFactor: number,
+  theme: ResolvedCertTheme
 ) {
-  doc.setFillColor(251, 252, 245); // #FBFCF5
-  doc.setDrawColor(0, 153, 75); // #00994B
+  doc.setFillColor(...theme.paperRgb);
+  doc.setDrawColor(...theme.accentRgb);
   doc.setLineWidth(su(7) * scaleFactor);
   doc.setLineJoin("miter");
   drawPdfDiamond(doc, cx, cy, su(26) * scaleFactor, "FD");
@@ -573,9 +691,9 @@ function drawPdfLogoDiamond(
 // PDF BACKGROUND & FRAME
 // ============================================================================
 
-function drawPdfBackgroundDesign(doc: jsPDF) {
-  // Subtle geometric chevron textures inside the dark green left panel
-  doc.setDrawColor(0, 114, 62); // #00994B @ ~16% opacity over #006037
+function drawPdfBackgroundDesign(doc: jsPDF, theme: ResolvedCertTheme) {
+  // Subtle geometric chevron textures inside the dark left panel
+  doc.setDrawColor(...theme.panelTexPrimaryRgb);
   doc.setLineWidth(su(13));
   doc.setLineCap("butt");
   doc.setLineJoin("miter");
@@ -603,7 +721,7 @@ function drawPdfBackgroundDesign(doc: jsPDF) {
   ]);
 
   // Central diamond texture on left panel
-  doc.setDrawColor(0, 110, 60);
+  doc.setDrawColor(...theme.panelTexSecondaryRgb);
   doc.setLineWidth(su(12));
   drawPdfPolyline(doc, [
     [sx(55), sy(267)],
@@ -613,36 +731,35 @@ function drawPdfBackgroundDesign(doc: jsPDF) {
   ]);
 }
 
-function drawPdfFrame(doc: jsPDF) {
-  // 1. Main warm paper background (#FAFBF4)
-  doc.setFillColor(250, 251, 244);
+function drawPdfFrame(doc: jsPDF, theme: ResolvedCertTheme) {
+  // 1. Main warm paper background
+  doc.setFillColor(...theme.paperRgb);
   doc.rect(0, 0, PAGE_W, PAGE_H, "F");
 
-  // 2. Left deep green panel gradient (#00683B -> #004D30)
+  // 2. Left deep panel gradient (primary -> dark)
   const strips = 24;
   const stripW = SIDEBAR_W / strips;
   for (let i = 0; i < strips; i++) {
     const t = i / (strips - 1);
-    const g = Math.round(104 + (77 - 104) * t);
-    const b = Math.round(59 + (48 - 59) * t);
-    doc.setFillColor(0, g, b);
+    const [r, g, b] = mixRgb(theme.primaryRgb, theme.darkRgb, t);
+    doc.setFillColor(r, g, b);
     doc.rect(i * stripW, 0, stripW + 0.15, PAGE_H, "F");
   }
 
   // Left panel geometric texture
-  drawPdfBackgroundDesign(doc);
+  drawPdfBackgroundDesign(doc, theme);
 
   // Vertical crisp separation line (x = 320 -> SIDEBAR_RIGHT)
   doc.setDrawColor(235, 245, 240);
   doc.setLineWidth(su(3));
   doc.line(SIDEBAR_RIGHT, 0, SIDEBAR_RIGHT, PAGE_H);
 
-  // 3. Main Double Borders (Green #008A46 + Black #191919)
+  // 3. Main Double Borders (Theme Border Color + Black #191919)
   doc.setLineJoin("miter");
   doc.setLineCap("butt");
 
-  // Top Green & Black
-  doc.setDrawColor(0, 138, 70);
+  // Top Colored & Black
+  doc.setDrawColor(...theme.borderRgb);
   doc.setLineWidth(su(3));
   drawPdfPolyline(doc, [
     [sx(349), sy(37)],
@@ -660,8 +777,8 @@ function drawPdfFrame(doc: jsPDF) {
     [sx(1416), sy(87)],
   ]);
 
-  // Right Green & Black
-  doc.setDrawColor(0, 138, 70);
+  // Right Colored & Black
+  doc.setDrawColor(...theme.borderRgb);
   doc.setLineWidth(su(3));
   drawPdfPolyline(doc, [
     [sx(1497), sy(146)],
@@ -681,8 +798,8 @@ function drawPdfFrame(doc: jsPDF) {
     [sx(545), sy(977)],
   ]);
 
-  // Bottom Left Step Green & Black
-  doc.setDrawColor(0, 138, 70);
+  // Bottom Left Step Colored & Black
+  doc.setDrawColor(...theme.borderRgb);
   doc.setLineWidth(su(3));
   drawPdfPolyline(doc, [
     [sx(349), sy(980)],
@@ -699,16 +816,16 @@ function drawPdfFrame(doc: jsPDF) {
   ]);
 
   // 4. Top-Right Geometric Decoration (translate(1386, 9))
-  drawPdfLogoBlock(doc, sx(1386), sy(9), 1, false);
-  drawPdfLogoBlock(doc, sx(1386 + 71), sy(9), 1, true);
-  drawPdfLogoBlock(doc, sx(1386 + 75), sy(9 + 77), 1, true);
-  drawPdfLogoDiamond(doc, sx(1386 + 60), sy(9 + 60), 1);
+  drawPdfLogoBlock(doc, sx(1386), sy(9), 1, false, theme);
+  drawPdfLogoBlock(doc, sx(1386 + 71), sy(9), 1, true, theme);
+  drawPdfLogoBlock(doc, sx(1386 + 75), sy(9 + 77), 1, true, theme);
+  drawPdfLogoDiamond(doc, sx(1386 + 60), sy(9 + 60), 1, theme);
 
   // 5. Right-Side Decorative Elements (x = 1509)
-  doc.setFillColor(0, 153, 75);
+  doc.setFillColor(...theme.accentRgb);
   drawPdfDiamond(doc, sx(1509), sy(359), su(13), "F");
 
-  doc.setDrawColor(0, 153, 75);
+  doc.setDrawColor(...theme.accentRgb);
   doc.setLineWidth(su(6));
   drawPdfDiamond(doc, sx(1509), sy(407), su(17), "S");
 
@@ -719,14 +836,14 @@ function drawPdfFrame(doc: jsPDF) {
   const blX = sx(350);
   const blY = sy(825);
   const blS = 0.65;
-  drawPdfLogoBlock(doc, blX, blY, blS, false);
-  drawPdfLogoBlock(doc, blX + sx(72 * blS), blY + sy(24 * blS), blS, false);
-  drawPdfLogoDiamond(doc, blX + sx(66 * blS), blY + sy(65 * blS), blS);
-  drawPdfLogoBlock(doc, blX, blY + sy(98 * blS), blS, true);
-  drawPdfLogoBlock(doc, blX + sx(89 * blS), blY + sy(102 * blS), blS, true);
+  drawPdfLogoBlock(doc, blX, blY, blS, false, theme);
+  drawPdfLogoBlock(doc, blX + sx(72 * blS), blY + sy(24 * blS), blS, false, theme);
+  drawPdfLogoDiamond(doc, blX + sx(66 * blS), blY + sy(65 * blS), blS, theme);
+  drawPdfLogoBlock(doc, blX, blY + sy(98 * blS), blS, true, theme);
+  drawPdfLogoBlock(doc, blX + sx(89 * blS), blY + sy(102 * blS), blS, true, theme);
 
   // 7. Bottom-Right Branding Details
-  doc.setFillColor(0, 106, 67); // #006A43
+  doc.setFillColor(...theme.primaryRgb);
   doc.roundedRect(sx(1388), sy(944), su(19), su(19), su(3), su(3), "F");
   doc.roundedRect(sx(1417), sy(944), su(19), su(19), su(3), su(3), "F");
 }
@@ -735,36 +852,41 @@ function drawPdfFrame(doc: jsPDF) {
 // PDF HEADER
 // ============================================================================
 
-async function drawPdfHeader(doc: jsPDF) {
-  // Dual logos centered side-by-side
-  const crestW = 26;
-  const fossW = 40;
-  const logoH = 20;
+async function drawPdfHeader(
+  doc: jsPDF,
+  theme: ResolvedCertTheme,
+  crestLogoSrc: string,
+  fossLogoSrc: string
+) {
+  // Dual logos centered side-by-side (transparent backgrounds)
+  const crestW = 27;
+  const fossW = 42;
+  const logoH = 21;
   const logoGap = 7;
   const totalLogosW = crestW + logoGap + fossW;
   const startX = MAIN_CENTER_X - totalLogosW / 2;
 
-  await addPdfImage(doc, crestLogoBase64, startX, 13.5, crestW, logoH);
-  await addPdfImage(doc, fossClubLogoBase64, startX + crestW + logoGap, 13.5, fossW, logoH);
+  await addPdfImage(doc, crestLogoSrc, startX, 13, crestW, logoH);
+  await addPdfImage(doc, fossLogoSrc, startX + crestW + logoGap, 13, fossW, logoH);
 
   // Organization label
   doc.setFont("InterBlack", "normal");
   doc.setFontSize(9.0);
-  doc.setTextColor(0, 104, 59);
+  doc.setTextColor(...theme.primaryRgb);
   doc.text(
     "FOSS CEPRN | COLLEGE OF ENGINEERING PERUMON",
     MAIN_CENTER_X,
-    39,
+    39.5,
     { align: "center" }
   );
 
   // Header divider line with center circle dot
-  doc.setDrawColor(0, 138, 70);
+  doc.setDrawColor(...theme.borderRgb);
   doc.setLineWidth(0.55);
-  doc.line(MAIN_LEFT, 43.5, MAIN_RIGHT, 43.5);
+  doc.line(MAIN_LEFT, 44, MAIN_RIGHT, 44);
 
-  doc.setFillColor(0, 153, 75);
-  doc.circle(MAIN_CENTER_X, 43.5, 1.3, "F");
+  doc.setFillColor(...theme.accentRgb);
+  doc.circle(MAIN_CENTER_X, 44, 1.3, "F");
 }
 
 // ============================================================================
@@ -775,7 +897,8 @@ function drawPdfSidebar(
   doc: jsPDF,
   formattedDate: string,
   certId: string,
-  qrDataUrl: string
+  qrDataUrl: string,
+  theme: ResolvedCertTheme
 ) {
   const textX = SIDEBAR_X + 7.2;
   const textW = SIDEBAR_W - 14.4;
@@ -783,7 +906,7 @@ function drawPdfSidebar(
   // Completion Date
   doc.setFont("Inter", "bold");
   doc.setFontSize(8.4);
-  doc.setTextColor(159, 226, 191);
+  doc.setTextColor(...theme.sidebarLabelRgb);
   doc.text("COMPLETION DATE", textX, 30);
 
   doc.setFont("Inter", "normal");
@@ -795,7 +918,7 @@ function drawPdfSidebar(
   // Certificate ID
   doc.setFont("Inter", "bold");
   doc.setFontSize(8.4);
-  doc.setTextColor(159, 226, 191);
+  doc.setTextColor(...theme.sidebarLabelRgb);
   doc.text("CERTIFICATE ID", textX, 53);
 
   doc.setFont("Inter", "bold");
@@ -813,7 +936,7 @@ function drawPdfSidebar(
     const qrSize = 32;
 
     doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(37, 185, 120);
+    doc.setDrawColor(...theme.accentRgb);
     doc.setLineWidth(0.55);
     doc.roundedRect(cardX, cardY, cardW, cardH, 3.0, 3.0, "FD");
 
@@ -828,7 +951,7 @@ function drawPdfSidebar(
 
     doc.setFont("Inter", "bold");
     doc.setFontSize(7.8);
-    doc.setTextColor(0, 104, 59);
+    doc.setTextColor(...theme.primaryRgb);
     doc.text("SCAN TO VERIFY", SIDEBAR_CENTER_X, cardY + 42.2, { align: "center" });
   }
 
@@ -840,7 +963,7 @@ function drawPdfSidebar(
 
   doc.setFont("Inter", "normal");
   doc.setFontSize(7.2);
-  doc.setTextColor(182, 232, 206);
+  doc.setTextColor(...theme.sidebarMutedRgb);
   doc.text("College of Engineering Perumon", SIDEBAR_CENTER_X, 191.5, { align: "center" });
 }
 
@@ -852,29 +975,30 @@ function drawPdfMainContent(
   doc: jsPDF,
   attendeeName: string,
   eventTitle: string,
-  formattedDate: string
+  formattedDate: string,
+  theme: ResolvedCertTheme
 ) {
   // Single-line heavy black title
   doc.setFont("InterBlack", "normal");
-  doc.setTextColor(0, 104, 59);
-  fitText(doc, "CERTIFICATE OF PARTICIPATION", MAIN_CONTENT_W, 26.5, 16);
-  doc.text("CERTIFICATE OF PARTICIPATION", MAIN_CENTER_X, 59.5, { align: "center" });
+  doc.setTextColor(...theme.primaryRgb);
+  fitText(doc, theme.titleText, MAIN_CONTENT_W, 26.5, 16);
+  doc.text(theme.titleText, MAIN_CENTER_X, 59.5, { align: "center" });
 
   // Subtitle
   doc.setFont("Inter", "bold");
   doc.setFontSize(9.8);
   doc.setTextColor(106, 122, 113);
-  doc.text("THIS CERTIFICATE IS PROUDLY PRESENTED TO", MAIN_CENTER_X, 70, { align: "center" });
+  doc.text(theme.subtitleText, MAIN_CENTER_X, 70, { align: "center" });
 
-  // Participant name (900 Black weight, deep forest green)
+  // Participant name (900 Black weight)
   doc.setFont("InterBlack", "normal");
-  doc.setTextColor(0, 77, 48);
+  doc.setTextColor(...theme.darkRgb);
   fitText(doc, attendeeName, MAIN_CONTENT_W, 27, 15);
   doc.text(attendeeName, MAIN_CENTER_X, 85.5, { align: "center" });
 
-  // Name underline (fixed centered emerald bar)
+  // Name underline (fixed centered bar)
   const lineHalf = 34;
-  doc.setDrawColor(0, 153, 75);
+  doc.setDrawColor(...theme.accentRgb);
   doc.setLineWidth(0.85);
   doc.line(MAIN_CENTER_X - lineHalf, 90.5, MAIN_CENTER_X + lineHalf, 90.5);
 
@@ -882,11 +1006,11 @@ function drawPdfMainContent(
   doc.setFont("Inter", "bold");
   doc.setFontSize(11.2);
   doc.setTextColor(45, 60, 52);
-  doc.text("IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN", MAIN_CENTER_X, 100.5, { align: "center" });
+  doc.text(theme.recognitionText, MAIN_CENTER_X, 100.5, { align: "center" });
 
   // Event title (900 Black weight)
   doc.setFont("InterBlack", "normal");
-  doc.setTextColor(0, 104, 59);
+  doc.setTextColor(...theme.primaryRgb);
   fitText(doc, eventTitle, MAIN_CONTENT_W, 18.8, 12);
   const eventLines = doc.splitTextToSize(eventTitle, MAIN_CONTENT_W);
   doc.text(eventLines, MAIN_CENTER_X, 111, { align: "center", lineHeightFactor: 1.25 });
@@ -922,11 +1046,12 @@ function drawPdfMainContent(
 
 async function drawPdfSignatures(
   doc: jsPDF,
-  preparedSignatures: string[]
+  preparedSignatures: string[],
+  theme: ResolvedCertTheme
 ) {
   const centers = [110.5, 158.0, 205.5, 253.0];
-  const imageY = 150;
-  const imageH = 12;
+  const imageY = 149.5;
+  const imageH = 12.7;
   const lineY = 163.5;
 
   for (let i = 0; i < SIGNATURES.length; i++) {
@@ -936,9 +1061,9 @@ async function drawPdfSignatures(
     await addPdfImage(
       doc,
       preparedSignatures[i] || signature.src,
-      center - 18,
+      center - 19,
       imageY,
-      36,
+      38,
       imageH
     );
 
@@ -959,8 +1084,8 @@ async function drawPdfSignatures(
     doc.text(signature.role, center, 173.0, { align: "center" });
   }
 
-  // Footer divider & text (centered, well clear of bottom-left geometric emblem & bottom border)
-  doc.setDrawColor(0, 138, 70);
+  // Footer divider & text
+  doc.setDrawColor(...theme.borderRgb);
   doc.setLineWidth(0.5);
   doc.line(MAIN_LEFT, 181.5, MAIN_RIGHT, 181.5);
 
@@ -1020,18 +1145,19 @@ function drawCanvasLogoBlock(
   x: number,
   y: number,
   scaleFactor: number,
-  isBlack: boolean
+  isBlack: boolean,
+  theme: ResolvedCertTheme
 ) {
   const w = su(60) * scaleFactor;
   const h = su(55) * scaleFactor;
   const rx = su(11) * scaleFactor;
 
-  ctx.fillStyle = isBlack ? BORDER_BLACK : ACCENT_GREEN;
+  ctx.fillStyle = isBlack ? BORDER_BLACK : theme.accentColor;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, rx);
   ctx.fill();
 
-  ctx.fillStyle = PAPER_TOP;
+  ctx.fillStyle = theme.paperBgColor;
   ctx.beginPath();
   ctx.arc(
     x + su(29) * scaleFactor,
@@ -1047,15 +1173,16 @@ function drawCanvasLogoDiamond(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
-  scaleFactor: number
+  scaleFactor: number,
+  theme: ResolvedCertTheme
 ) {
   drawCanvasDiamond(
     ctx,
     cx,
     cy,
     su(26) * scaleFactor,
-    PAPER_TOP,
-    ACCENT_GREEN,
+    theme.paperBgColor,
+    theme.accentColor,
     su(7) * scaleFactor
   );
 }
@@ -1064,9 +1191,12 @@ function drawCanvasLogoDiamond(
 // CANVAS BACKGROUND & FRAME
 // ============================================================================
 
-function drawCanvasBackgroundDesign(ctx: CanvasRenderingContext2D) {
+function drawCanvasBackgroundDesign(
+  ctx: CanvasRenderingContext2D,
+  theme: ResolvedCertTheme
+) {
   ctx.save();
-  ctx.strokeStyle = ACCENT_GREEN;
+  ctx.strokeStyle = theme.accentColor;
   ctx.globalAlpha = 0.16;
   ctx.lineWidth = su(13);
   ctx.lineCap = "butt";
@@ -1105,22 +1235,22 @@ function drawCanvasBackgroundDesign(ctx: CanvasRenderingContext2D) {
   ctx.restore();
 }
 
-function drawCanvasFrame(ctx: CanvasRenderingContext2D) {
-  // 1. Main warm paper gradient background
-  const paperGrad = ctx.createLinearGradient(0, 0, 0, PAGE_H);
-  paperGrad.addColorStop(0, PAPER_TOP);
-  paperGrad.addColorStop(1, PAPER_BOTTOM);
-  ctx.fillStyle = paperGrad;
+function drawCanvasFrame(
+  ctx: CanvasRenderingContext2D,
+  theme: ResolvedCertTheme
+) {
+  // 1. Main warm paper background
+  ctx.fillStyle = theme.paperBgColor;
   ctx.fillRect(0, 0, PAGE_W, PAGE_H);
 
-  // 2. Left green gradient panel (#00683B -> #004D30)
+  // 2. Left gradient panel (primary -> dark)
   const panelGrad = ctx.createLinearGradient(0, 0, SIDEBAR_W, 0);
-  panelGrad.addColorStop(0, PANEL_LEFT_HEX);
-  panelGrad.addColorStop(1, PANEL_RIGHT_HEX);
+  panelGrad.addColorStop(0, theme.primaryColor);
+  panelGrad.addColorStop(1, theme.darkColor);
   ctx.fillStyle = panelGrad;
   ctx.fillRect(0, 0, SIDEBAR_W, PAGE_H);
 
-  drawCanvasBackgroundDesign(ctx);
+  drawCanvasBackgroundDesign(ctx, theme);
 
   // Vertical crisp separation line
   ctx.save();
@@ -1137,7 +1267,7 @@ function drawCanvasFrame(ctx: CanvasRenderingContext2D) {
   ctx.lineJoin = "miter";
   ctx.lineCap = "butt";
 
-  ctx.strokeStyle = BORDER_GREEN;
+  ctx.strokeStyle = theme.borderColor;
   ctx.lineWidth = su(3);
   drawCanvasPolyline(ctx, [
     [sx(349), sy(37)],
@@ -1155,7 +1285,7 @@ function drawCanvasFrame(ctx: CanvasRenderingContext2D) {
     [sx(1416), sy(87)],
   ]);
 
-  ctx.strokeStyle = BORDER_GREEN;
+  ctx.strokeStyle = theme.borderColor;
   ctx.lineWidth = su(3);
   drawCanvasPolyline(ctx, [
     [sx(1497), sy(146)],
@@ -1175,7 +1305,7 @@ function drawCanvasFrame(ctx: CanvasRenderingContext2D) {
     [sx(545), sy(977)],
   ]);
 
-  ctx.strokeStyle = BORDER_GREEN;
+  ctx.strokeStyle = theme.borderColor;
   ctx.lineWidth = su(3);
   drawCanvasPolyline(ctx, [
     [sx(349), sy(980)],
@@ -1192,14 +1322,14 @@ function drawCanvasFrame(ctx: CanvasRenderingContext2D) {
   ]);
 
   // 4. Top-Right Geometric Decoration
-  drawCanvasLogoBlock(ctx, sx(1386), sy(9), 1, false);
-  drawCanvasLogoBlock(ctx, sx(1386 + 71), sy(9), 1, true);
-  drawCanvasLogoBlock(ctx, sx(1386 + 75), sy(9 + 77), 1, true);
-  drawCanvasLogoDiamond(ctx, sx(1386 + 60), sy(9 + 60), 1);
+  drawCanvasLogoBlock(ctx, sx(1386), sy(9), 1, false, theme);
+  drawCanvasLogoBlock(ctx, sx(1386 + 71), sy(9), 1, true, theme);
+  drawCanvasLogoBlock(ctx, sx(1386 + 75), sy(9 + 77), 1, true, theme);
+  drawCanvasLogoDiamond(ctx, sx(1386 + 60), sy(9 + 60), 1, theme);
 
   // 5. Right-Side Decorative Elements
-  drawCanvasDiamond(ctx, sx(1509), sy(359), su(13), ACCENT_GREEN);
-  drawCanvasDiamond(ctx, sx(1509), sy(407), su(17), undefined, ACCENT_GREEN, su(6));
+  drawCanvasDiamond(ctx, sx(1509), sy(359), su(13), theme.accentColor);
+  drawCanvasDiamond(ctx, sx(1509), sy(407), su(17), undefined, theme.accentColor, su(6));
 
   ctx.save();
   ctx.translate(sx(1509), sy(454));
@@ -1215,14 +1345,14 @@ function drawCanvasFrame(ctx: CanvasRenderingContext2D) {
   const blX = sx(350);
   const blY = sy(825);
   const blS = 0.65;
-  drawCanvasLogoBlock(ctx, blX, blY, blS, false);
-  drawCanvasLogoBlock(ctx, blX + sx(72 * blS), blY + sy(24 * blS), blS, false);
-  drawCanvasLogoDiamond(ctx, blX + sx(66 * blS), blY + sy(65 * blS), blS);
-  drawCanvasLogoBlock(ctx, blX, blY + sy(98 * blS), blS, true);
-  drawCanvasLogoBlock(ctx, blX + sx(89 * blS), blY + sy(102 * blS), blS, true);
+  drawCanvasLogoBlock(ctx, blX, blY, blS, false, theme);
+  drawCanvasLogoBlock(ctx, blX + sx(72 * blS), blY + sy(24 * blS), blS, false, theme);
+  drawCanvasLogoDiamond(ctx, blX + sx(66 * blS), blY + sy(65 * blS), blS, theme);
+  drawCanvasLogoBlock(ctx, blX, blY + sy(98 * blS), blS, true, theme);
+  drawCanvasLogoBlock(ctx, blX + sx(89 * blS), blY + sy(102 * blS), blS, true, theme);
 
   // 7. Bottom-Right Branding Details
-  ctx.fillStyle = "#006A43";
+  ctx.fillStyle = theme.primaryColor;
   ctx.beginPath();
   ctx.roundRect(sx(1388), sy(944), su(19), su(19), su(3));
   ctx.fill();
@@ -1296,43 +1426,48 @@ function canvasWrap(
 // CANVAS HEADER
 // ============================================================================
 
-async function drawCanvasHeader(ctx: CanvasRenderingContext2D) {
+async function drawCanvasHeader(
+  ctx: CanvasRenderingContext2D,
+  theme: ResolvedCertTheme,
+  crestLogoSrc: string,
+  fossLogoSrc: string
+) {
   await document.fonts.ready;
 
-  const crest = await loadImage(crestLogoBase64);
-  const foss = await loadImage(fossClubLogoBase64);
+  const crest = await loadImage(crestLogoSrc);
+  const foss = await loadImage(fossLogoSrc);
 
-  const crestW = 26;
-  const fossW = 40;
-  const logoH = 20;
+  const crestW = 27;
+  const fossW = 42;
+  const logoH = 21;
   const logoGap = 7;
   const totalLogosW = crestW + logoGap + fossW;
   const startX = MAIN_CENTER_X - totalLogosW / 2;
 
-  drawCanvasImage(ctx, crest, startX, 13.5, crestW, logoH);
-  drawCanvasImage(ctx, foss, startX + crestW + logoGap, 13.5, fossW, logoH);
+  drawCanvasImage(ctx, crest, startX, 13, crestW, logoH);
+  drawCanvasImage(ctx, foss, startX + crestW + logoGap, 13, fossW, logoH);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = GREEN;
+  ctx.fillStyle = theme.primaryColor;
   ctx.font = "900 3.18px Inter";
 
   ctx.fillText(
     "FOSS CEPRN | COLLEGE OF ENGINEERING PERUMON",
     MAIN_CENTER_X,
-    39
+    39.5
   );
 
-  ctx.strokeStyle = BORDER_GREEN;
+  ctx.strokeStyle = theme.borderColor;
   ctx.lineWidth = 0.55;
   ctx.beginPath();
-  ctx.moveTo(MAIN_LEFT, 43.5);
-  ctx.lineTo(MAIN_RIGHT, 43.5);
+  ctx.moveTo(MAIN_LEFT, 44);
+  ctx.lineTo(MAIN_RIGHT, 44);
   ctx.stroke();
 
-  ctx.fillStyle = BRIGHT_GREEN;
+  ctx.fillStyle = theme.accentColor;
   ctx.beginPath();
-  ctx.arc(MAIN_CENTER_X, 43.5, 1.3, 0, Math.PI * 2);
+  ctx.arc(MAIN_CENTER_X, 44, 1.3, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -1344,7 +1479,8 @@ async function drawCanvasSidebar(
   ctx: CanvasRenderingContext2D,
   formattedDate: string,
   certId: string,
-  qrDataUrl: string
+  qrDataUrl: string,
+  theme: ResolvedCertTheme
 ) {
   const textX = SIDEBAR_X + 7.2;
   const textW = SIDEBAR_W - 14.4;
@@ -1353,7 +1489,7 @@ async function drawCanvasSidebar(
   ctx.textBaseline = "alphabetic";
 
   // Date heading.
-  ctx.fillStyle = SIDEBAR_LABEL;
+  ctx.fillStyle = theme.sidebarLabelHex;
   ctx.font = "bold 2.95px Inter";
   ctx.fillText("COMPLETION DATE", textX, 30);
 
@@ -1366,7 +1502,7 @@ async function drawCanvasSidebar(
   });
 
   // Certificate ID heading.
-  ctx.fillStyle = SIDEBAR_LABEL;
+  ctx.fillStyle = theme.sidebarLabelHex;
   ctx.font = "bold 2.95px Inter";
   ctx.fillText("CERTIFICATE ID", textX, 53);
 
@@ -1388,7 +1524,7 @@ async function drawCanvasSidebar(
     const qrSize = 32;
 
     ctx.fillStyle = WHITE;
-    ctx.strokeStyle = "#25B978";
+    ctx.strokeStyle = theme.accentColor;
     ctx.lineWidth = 0.55;
     ctx.beginPath();
     ctx.roundRect(cardX, cardY, cardW, cardH, 3.0);
@@ -1398,7 +1534,7 @@ async function drawCanvasSidebar(
     ctx.drawImage(qr, SIDEBAR_CENTER_X - qrSize / 2, cardY + 3.8, qrSize, qrSize);
 
     ctx.textAlign = "center";
-    ctx.fillStyle = GREEN;
+    ctx.fillStyle = theme.primaryColor;
     ctx.font = "bold 2.75px Inter";
     ctx.fillText("SCAN TO VERIFY", SIDEBAR_CENTER_X, cardY + 42.2);
   }
@@ -1409,7 +1545,7 @@ async function drawCanvasSidebar(
   ctx.font = "bold 3.1px Inter";
   ctx.fillText("FOSS CEPRN", SIDEBAR_CENTER_X, 186);
 
-  ctx.fillStyle = SIDEBAR_MUTED;
+  ctx.fillStyle = theme.sidebarMutedHex;
   ctx.font = "2.54px Inter";
   ctx.fillText("College of Engineering Perumon", SIDEBAR_CENTER_X, 191.5);
 }
@@ -1422,31 +1558,32 @@ function drawCanvasMainContent(
   ctx: CanvasRenderingContext2D,
   attendeeName: string,
   eventTitle: string,
-  formattedDate: string
+  formattedDate: string,
+  theme: ResolvedCertTheme
 ) {
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
 
   // Main heading (single centered line, 900 Black weight).
-  ctx.fillStyle = GREEN;
+  ctx.fillStyle = theme.primaryColor;
   canvasFitFont(
     ctx,
-    "CERTIFICATE OF PARTICIPATION",
+    theme.titleText,
     MAIN_CONTENT_W,
     9.35,
     5.6,
     "Inter",
     "900"
   );
-  ctx.fillText("CERTIFICATE OF PARTICIPATION", MAIN_CENTER_X, 59.5);
+  ctx.fillText(theme.titleText, MAIN_CENTER_X, 59.5);
 
   // Subtitle.
   ctx.fillStyle = GRAY;
   ctx.font = "bold 3.45px Inter";
-  ctx.fillText("THIS CERTIFICATE IS PROUDLY PRESENTED TO", MAIN_CENTER_X, 70);
+  ctx.fillText(theme.subtitleText, MAIN_CENTER_X, 70);
 
   // Recipient (900 Black weight).
-  ctx.fillStyle = NAME_GREEN;
+  ctx.fillStyle = theme.darkColor;
   canvasFitFont(
     ctx,
     attendeeName,
@@ -1460,7 +1597,7 @@ function drawCanvasMainContent(
 
   // Centered name underline.
   const lineHalf = 34;
-  ctx.strokeStyle = ACCENT_GREEN;
+  ctx.strokeStyle = theme.accentColor;
   ctx.lineWidth = 0.85;
   ctx.beginPath();
   ctx.moveTo(MAIN_CENTER_X - lineHalf, 90.5);
@@ -1471,13 +1608,13 @@ function drawCanvasMainContent(
   ctx.fillStyle = DARK;
   ctx.font = "bold 3.95px Inter";
   ctx.fillText(
-    "IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN",
+    theme.recognitionText,
     MAIN_CENTER_X,
     100.5
   );
 
   // Event title (900 Black weight).
-  ctx.fillStyle = GREEN;
+  ctx.fillStyle = theme.primaryColor;
   canvasFitFont(
     ctx,
     eventTitle,
@@ -1526,11 +1663,12 @@ function drawCanvasMainContent(
 
 async function drawCanvasSignatures(
   ctx: CanvasRenderingContext2D,
-  preparedSignatures: string[]
+  preparedSignatures: string[],
+  theme: ResolvedCertTheme
 ) {
   const centers = [110.5, 158.0, 205.5, 253.0];
-  const imageY = 150;
-  const imageH = 12;
+  const imageY = 149.5;
+  const imageH = 12.7;
   const lineY = 163.5;
 
   ctx.textAlign = "center";
@@ -1542,7 +1680,7 @@ async function drawCanvasSignatures(
 
     try {
       const img = await loadImage(preparedSignatures[i] || signature.src);
-      drawCanvasImage(ctx, img, center - 18, imageY, 36, imageH);
+      drawCanvasImage(ctx, img, center - 19, imageY, 38, imageH);
     } catch (error) {
       console.warn("Signature image failed:", error);
     }
@@ -1567,7 +1705,7 @@ async function drawCanvasSignatures(
   }
 
   // Footer.
-  ctx.strokeStyle = BORDER_GREEN;
+  ctx.strokeStyle = theme.borderColor;
   ctx.lineWidth = 0.5;
   ctx.beginPath();
   ctx.moveTo(MAIN_LEFT, 181.5);
@@ -1594,6 +1732,9 @@ async function generateCertificatePng(params: {
   certId: string;
   qrDataUrl: string;
   preparedSignatures: string[];
+  crestLogoSrc: string;
+  fossLogoSrc: string;
+  theme: ResolvedCertTheme;
 }): Promise<string> {
   const {
     attendeeName,
@@ -1602,6 +1743,9 @@ async function generateCertificatePng(params: {
     certId,
     qrDataUrl,
     preparedSignatures,
+    crestLogoSrc,
+    fossLogoSrc,
+    theme,
   } = params;
 
   const canvas = document.createElement("canvas");
@@ -1624,17 +1768,18 @@ async function generateCertificatePng(params: {
   await document.fonts.ready;
 
   // Frame.
-  drawCanvasFrame(ctx);
+  drawCanvasFrame(ctx, theme);
 
   // Header.
-  await drawCanvasHeader(ctx);
+  await drawCanvasHeader(ctx, theme, crestLogoSrc, fossLogoSrc);
 
   // Sidebar including QR.
   await drawCanvasSidebar(
     ctx,
     formattedDate,
     certId,
-    qrDataUrl
+    qrDataUrl,
+    theme
   );
 
   // Main content.
@@ -1642,13 +1787,15 @@ async function generateCertificatePng(params: {
     ctx,
     attendeeName,
     eventTitle,
-    formattedDate
+    formattedDate,
+    theme
   );
 
   // Signatures.
   await drawCanvasSignatures(
     ctx,
-    preparedSignatures
+    preparedSignatures,
+    theme
   );
 
   return canvas.toDataURL("image/png");
@@ -1661,7 +1808,7 @@ async function generateCertificatePng(params: {
 export async function generateAttendeeCertificate(
   options: CertificateOptions
 ): Promise<GeneratedCertificate> {
-  const { event, attendee } = options;
+  const { event, attendee, themeOverride } = options;
 
   // Must be checked in.
   if (!attendee.checked_in) {
@@ -1669,6 +1816,9 @@ export async function generateAttendeeCertificate(
       `Cannot generate certificate: ${attendee.full_name} is not marked as checked-in/present.`
     );
   }
+
+  const savedTheme = extractPublicReleaseConfig(event).certificateTheme;
+  const theme = resolveCertTheme(themeOverride || savedTheme);
 
   // Certificate ID.
   const certId =
@@ -1711,7 +1861,7 @@ export async function generateAttendeeCertificate(
         width: 800,
         margin: 2,
         color: {
-          dark: "#064e3b",
+          dark: theme.darkColor,
           light: "#ffffff",
         },
         errorCorrectionLevel: "H",
@@ -1721,12 +1871,12 @@ export async function generateAttendeeCertificate(
     console.warn("QR generation failed:", error);
   }
 
-  // Prepare signatures.
-  const preparedSignatures = await Promise.all(
-    SIGNATURES.map((signature) =>
-      prepareSignature(signature.src)
-    )
-  );
+  // Prepare transparent logos & transparent signatures (zero white background boxes).
+  const [preparedSignatures, crestLogoSrc, fossLogoSrc] = await Promise.all([
+    Promise.all(SIGNATURES.map((signature) => prepareSignature(signature.src))),
+    prepareTransparentLogo(crestLogoBase64),
+    prepareTransparentLogo(fossClubLogoBase64),
+  ]);
 
   // ==========================================================================
   // PDF
@@ -1743,15 +1893,16 @@ export async function generateAttendeeCertificate(
   await registerInterFonts(doc);
 
   // Draw certificate.
-  drawPdfFrame(doc);
-  await drawPdfHeader(doc);
+  drawPdfFrame(doc, theme);
+  await drawPdfHeader(doc, theme, crestLogoSrc, fossLogoSrc);
 
   // Left sidebar with QR below Certificate ID.
   drawPdfSidebar(
     doc,
     formattedDate,
     certId,
-    qrDataUrl
+    qrDataUrl,
+    theme
   );
 
   // Main certificate content.
@@ -1759,13 +1910,15 @@ export async function generateAttendeeCertificate(
     doc,
     attendeeName,
     event.title,
-    formattedDate
+    formattedDate,
+    theme
   );
 
   // Four signatures.
   await drawPdfSignatures(
     doc,
-    preparedSignatures
+    preparedSignatures,
+    theme
   );
 
   // ==========================================================================
@@ -1791,6 +1944,9 @@ export async function generateAttendeeCertificate(
     certId,
     qrDataUrl,
     preparedSignatures,
+    crestLogoSrc,
+    fossLogoSrc,
+    theme,
   });
 
   // ==========================================================================

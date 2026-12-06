@@ -537,9 +537,9 @@ export const FacultyDashboard: React.FC = () => {
       {/* ==================================================================== */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header Bar for Desktop */}
-        <header className="hidden lg:flex h-16 bg-white border-b border-slate-200/80 px-8 items-center justify-between sticky top-0 z-20 shadow-2xs">
-          <div className="flex items-center gap-3">
-            <h1 className="text-base font-extrabold text-slate-900 tracking-tight capitalize">
+        <header className="hidden lg:flex h-16 bg-white border-b border-slate-200/80 px-6 lg:px-8 items-center justify-between gap-4 sticky top-0 z-20 shadow-2xs">
+          <div className="flex items-center gap-3 min-w-0">
+            <h1 className="text-base font-extrabold text-slate-900 tracking-tight capitalize truncate">
               {activeTab === "overview" && "Chapter Overview & Metrics"}
               {activeTab === "calendar" && "Activity Calendar (Read-Only)"}
               {activeTab === "members" && "Community Members Directory (Read-Only)"}
@@ -553,12 +553,12 @@ export const FacultyDashboard: React.FC = () => {
             </Badge>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 shrink-0">
             <Button
               asChild
               variant="ghost"
               size="sm"
-              className="text-xs text-slate-600 hover:text-slate-900 gap-1"
+              className="h-8 px-3 text-xs text-slate-600 hover:text-slate-900 gap-1.5 whitespace-nowrap"
             >
               <Link to="/" target="_blank">
                 <span>Public Site</span>

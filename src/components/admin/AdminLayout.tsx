@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -19,11 +19,20 @@ import {
   ExternalLink,
   ChevronRight,
   ChevronDown,
+  Award,
+  Inbox,
+  Bell,
 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import { BrandLogo } from "@/components/common/BrandLogo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  getAllEventsAdmin,
+  getExecomApplications,
+  getMemberApplications,
+} from "@/lib/adminService";
+import { extractPublicReleaseConfig } from "@/lib/publicRelease";
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -43,14 +52,46 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileNavDropdownOpen, setMobileNavDropdownOpen] = useState(false);
+  const [pendingInboxCount, setPendingInboxCount] = useState(0);
+
+  useEffect(() => {
+    let mounted = true;
+    async function loadPendingCount() {
+      try {
+        const [evts, exApps, memApps] = await Promise.all([
+          getAllEventsAdmin("", "all").catch(() => []),
+          getExecomApplications("pending").catch(() => []),
+          getMemberApplications("pending").catch(() => []),
+        ]);
+        if (!mounted) return;
+        const eventPending = evts.filter((e) => {
+          const rel = extractPublicReleaseConfig(e);
+          return (
+            e.publication_status === "pending_approval" ||
+            rel.dutyLeaveSubmittedToAdmin ||
+            rel.certificatesSubmittedToAdmin
+          );
+        }).length;
+        setPendingInboxCount(eventPending + exApps.length + memApps.length);
+      } catch {
+        // Ignore transient count fetch error
+      }
+    }
+    loadPendingCount();
+    return () => {
+      mounted = false;
+    };
+  }, [location.pathname]);
 
   const navLinks = [
     { name: "Overview", href: "/admin", icon: LayoutDashboard },
+    { name: "Messages & Inbox", href: "/admin/messages", icon: Inbox, badgeCount: pendingInboxCount },
     { name: "Activity Calendar", href: "/admin/calendar", icon: CalendarDays },
     { name: "Faculty Console", href: "/faculty/dashboard", icon: GraduationCap },
     { name: "Members", href: "/admin/members", icon: Users },
     { name: "ExeCom", href: "/admin/execom", icon: UserCheck },
     { name: "Events", href: "/admin/events", icon: Calendar },
+    { name: "Certificates", href: "/admin/certificates", icon: Award },
     { name: "Projects", href: "/admin/projects", icon: FolderGit2 },
     { name: "Gallery", href: "/admin/gallery", icon: Image },
     { name: "Announcements", href: "/admin/announcements", icon: Megaphone },
@@ -147,18 +188,26 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               {navLinks.map((link) => {
                 const Icon = link.icon;
                 const active = isActive(link.href);
+                const badgeCount = (link as any).badgeCount || 0;
                 return (
                   <Link
                     key={link.name}
                     to={link.href}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                    className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
                       active
                         ? "bg-emerald-50 text-emerald-700 font-bold shadow-xs"
                         : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
                     }`}
                   >
-                    <Icon className={`w-4 h-4 ${active ? "text-emerald-600" : "text-slate-400"}`} />
-                    <span>{link.name}</span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? "text-emerald-600" : "text-slate-400"}`} />
+                      <span className="truncate">{link.name}</span>
+                    </div>
+                    {badgeCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shrink-0">
+                        {badgeCount}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
@@ -336,7 +385,30 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </div>
 
           {/* Top Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {/* Admin Message / Approval Panel Quick Bell */}
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className={`h-8 text-xs font-bold gap-1.5 px-2.5 rounded-lg whitespace-nowrap ${
+                pendingInboxCount > 0
+                  ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                  : "border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+              title="Open Admin Message & Approval Panel"
+            >
+              <Link to="/admin/messages">
+                <Bell className={`w-3.5 h-3.5 shrink-0 ${pendingInboxCount > 0 ? "text-amber-600" : "text-slate-500"}`} />
+                <span className="hidden md:inline">Messages</span>
+                {pendingInboxCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-amber-600 text-white">
+                    {pendingInboxCount}
+                  </span>
+                )}
+              </Link>
+            </Button>
+
             {/* Highlighted Green Button for Admins & Super Admins to access ExeCom Main Dashboard */}
             {(isAdmin || isSuperAdmin) && (
               <Button

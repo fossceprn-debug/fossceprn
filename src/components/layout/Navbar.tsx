@@ -82,23 +82,25 @@ export const Navbar: React.FC = () => {
     <header
       className={`sticky top-0 z-40 w-full transition-all duration-300 ${
         isScrolled
-          ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-border/80 py-3"
-          : "bg-white border-b border-border/40 py-4"
+          ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-border/80"
+          : "bg-white border-b border-border/40"
       }`}
     >
-      <div className="container mx-auto flex items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-4 h-16 px-4 sm:px-6 lg:px-8">
         {/* Brand Logo */}
-        <BrandLogo />
+        <div className="shrink-0">
+          <BrandLogo />
+        </div>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
+        <nav className="hidden lg:flex items-center justify-center gap-2">
           {navLinks.map((link) => {
             const active = isActive(link.href);
             return (
               <Link
                 key={link.name}
                 to={link.href}
-                className={`relative px-3.5 py-2 text-sm font-medium rounded-lg transition-colors ${
+                className={`relative px-3.5 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                   active
                     ? "text-foss-green font-semibold bg-foss-greenLight/60"
                     : "text-foss-black hover:text-foss-green hover:bg-foss-lightBg"
@@ -106,7 +108,7 @@ export const Navbar: React.FC = () => {
               >
                 {link.name}
                 {active && (
-                  <span className="absolute bottom-0 left-3.5 right-3.5 h-0.5 bg-foss-green rounded-full" />
+                  <span className="absolute bottom-0.5 left-3.5 right-3.5 h-0.5 bg-foss-green rounded-full" />
                 )}
               </Link>
             );
@@ -114,16 +116,16 @@ export const Navbar: React.FC = () => {
         </nav>
 
         {/* Right Action Buttons */}
-        <div className="hidden lg:flex items-center gap-3">
+        <div className="hidden lg:flex items-center gap-2.5 shrink-0">
           {/* Dashboard button shown for Admins and ExeCom members */}
           {isPrivilegedUser && (
             <Button
               asChild
               size="sm"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5 shadow-sm shadow-emerald-600/20"
+              className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5 shadow-sm shadow-emerald-600/20 whitespace-nowrap"
             >
               <Link to={getDashboardUrl()}>
-                <LayoutDashboard className="w-4 h-4" />
+                <LayoutDashboard className="w-4 h-4 shrink-0" />
                 <span>{getDashboardLabel()}</span>
               </Link>
             </Button>
@@ -133,13 +135,13 @@ export const Navbar: React.FC = () => {
             <div className="flex items-center gap-2">
               <Link
                 to={getDashboardUrl()}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-foss-lightBg border border-border hover:border-foss-green transition-colors text-xs font-semibold text-foss-black"
+                className="flex items-center gap-2 h-9 px-3 rounded-lg bg-foss-lightBg border border-border hover:border-foss-green transition-colors text-xs font-semibold text-foss-black whitespace-nowrap"
                 title={isPrivilegedUser ? "Go to Dashboard" : "User Profile"}
               >
                 {isPrivilegedUser ? (
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                 ) : (
-                  <UserCircle2 className="w-4 h-4 text-foss-green" />
+                  <UserCircle2 className="w-4 h-4 text-foss-green shrink-0" />
                 )}
                 <span className="max-w-[130px] truncate">{user.email}</span>
                 <Badge
@@ -156,7 +158,7 @@ export const Navbar: React.FC = () => {
                 variant="ghost"
                 size="sm"
                 onClick={() => logout()}
-                className="text-foss-gray hover:text-rose-600 hover:bg-rose-50 p-2 h-9 w-9 rounded-lg"
+                className="text-foss-gray hover:text-rose-600 hover:bg-rose-50 p-2 h-9 w-9 rounded-lg shrink-0"
                 title="Sign Out"
               >
                 <LogOut className="w-4 h-4" />
@@ -167,10 +169,10 @@ export const Navbar: React.FC = () => {
               asChild
               variant="ghost"
               size="sm"
-              className="text-foss-black hover:text-foss-green hover:bg-foss-lightBg flex items-center gap-2 font-medium"
+              className="h-9 px-3 text-foss-black hover:text-foss-green hover:bg-foss-lightBg flex items-center gap-2 font-medium whitespace-nowrap"
             >
               <Link to="/login" title="Login for Admin & ExeCom Members">
-                <UserCircle2 className="w-4 h-4" />
+                <UserCircle2 className="w-4 h-4 shrink-0" />
                 <span>Login</span>
               </Link>
             </Button>
@@ -180,17 +182,17 @@ export const Navbar: React.FC = () => {
             asChild
             variant="default"
             size="sm"
-            className="flex items-center gap-1.5"
+            className="h-9 px-3.5 flex items-center gap-1.5 whitespace-nowrap"
           >
             <Link to="/join">
               <span>Join Community</span>
-              <ArrowRight className="w-4 h-4 ml-0.5" />
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </Link>
           </Button>
         </div>
 
         {/* Mobile Header Right */}
-        <div className="flex items-center lg:hidden gap-2">
+        <div className="flex items-center lg:hidden gap-2 shrink-0">
           {isPrivilegedUser ? (
             <Link
               to={getDashboardUrl()}
