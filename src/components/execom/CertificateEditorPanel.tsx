@@ -35,11 +35,13 @@ import {
   updateEventPublicRelease,
 } from "@/lib/adminService";
 import {
+  CERTIFICATE_TEMPLATE_OPTIONS,
   CERTIFICATE_THEME_PRESETS,
   CERTIFICATE_TYPE_PRESETS,
   DEFAULT_CERTIFICATE_THEME,
   extractPublicReleaseConfig,
   type CertificateSpecialRecipient,
+  type CertificateTemplateId,
   type CertificateThemeConfig,
   type CertificateTypeKey,
 } from "@/lib/publicRelease";
@@ -667,6 +669,28 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
     }
   };
 
+  const applyTemplateOption = (templateId: CertificateTemplateId) => {
+    const opt = CERTIFICATE_TEMPLATE_OPTIONS.find((t) => t.id === templateId);
+    if (!opt) return;
+    setTheme((prev) => ({
+      ...prev,
+      templateId: opt.id,
+      ...opt.defaultColors,
+      presetId: "custom",
+    }));
+  };
+
+  const handleResetTheme = () => {
+    const currentTemplate = CERTIFICATE_TEMPLATE_OPTIONS.find(
+      (t) => t.id === (theme.templateId || "modern-sidebar")
+    );
+    setTheme({
+      ...DEFAULT_CERTIFICATE_THEME,
+      templateId: currentTemplate?.id || DEFAULT_CERTIFICATE_THEME.templateId,
+      ...(currentTemplate?.defaultColors || {}),
+    });
+  };
+
   const applyCertificateTypePreset = (presetId: CertificateTypeKey) => {
     const preset = CERTIFICATE_TYPE_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
@@ -790,6 +814,66 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left: Customization Controls */}
           <div className="lg:col-span-5 space-y-5">
+            {/* Template Design Switcher (Templates 1 - 4) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Certificate Template Design</span>
+                </label>
+                <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  4 Designs
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {CERTIFICATE_TEMPLATE_OPTIONS.map((tpl) => {
+                  const active = (theme.templateId || "modern-sidebar") === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => applyTemplateOption(tpl.id)}
+                      className={`p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 ${
+                        active
+                          ? "border-emerald-500 bg-emerald-50/70 text-emerald-950 ring-1 ring-emerald-500 shadow-xs"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span
+                          className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wider ${
+                            active
+                              ? "bg-emerald-600 text-white"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {tpl.badge}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <span
+                            className="w-3 h-3 rounded-full border border-black/10"
+                            style={{ backgroundColor: tpl.defaultColors.primaryColor }}
+                          />
+                          <span
+                            className="w-3 h-3 rounded-full border border-black/10"
+                            style={{ backgroundColor: tpl.defaultColors.accentColor }}
+                          />
+                          <span
+                            className="w-3 h-3 rounded-full border border-black/10"
+                            style={{ backgroundColor: tpl.defaultColors.paperBgColor }}
+                          />
+                        </div>
+                      </div>
+                      <span className="text-xs font-bold leading-snug truncate">{tpl.name}</span>
+                      <span className="text-[10px] text-slate-500 leading-tight line-clamp-2">
+                        {tpl.description}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Theme Presets */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -799,7 +883,7 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
                 </label>
                 <button
                   type="button"
-                  onClick={() => setTheme({ ...DEFAULT_CERTIFICATE_THEME })}
+                  onClick={handleResetTheme}
                   className="text-[11px] font-semibold text-slate-500 hover:text-emerald-700 inline-flex items-center gap-1"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -813,7 +897,17 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => setTheme({ ...DEFAULT_CERTIFICATE_THEME, ...preset.theme })}
+                      onClick={() =>
+                        setTheme((prev) => ({
+                          ...prev,
+                          primaryColor: preset.theme.primaryColor,
+                          darkColor: preset.theme.darkColor,
+                          accentColor: preset.theme.accentColor,
+                          borderColor: preset.theme.borderColor,
+                          paperBgColor: preset.theme.paperBgColor,
+                          presetId: preset.id,
+                        }))
+                      }
                       className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left text-[11px] font-semibold transition-all ${
                         active
                           ? "border-emerald-500 bg-emerald-50/70 text-emerald-950 ring-1 ring-emerald-500"

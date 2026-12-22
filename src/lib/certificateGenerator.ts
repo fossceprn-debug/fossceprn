@@ -24,6 +24,7 @@ import { syncCertificateToDrive } from "./driveSync";
 import {
   DEFAULT_CERTIFICATE_THEME,
   extractPublicReleaseConfig,
+  type CertificateTemplateId,
   type CertificateThemeConfig,
 } from "./publicRelease";
 
@@ -93,6 +94,7 @@ const GRAY = "#6A7A71";
 const WHITE = "#FFFFFF";
 
 interface ResolvedCertTheme {
+  templateId: CertificateTemplateId;
   primaryColor: string;
   darkColor: string;
   accentColor: string;
@@ -166,7 +168,15 @@ function resolveCertTheme(
   const sidebarLabelRgb = mixRgb(accentRgb, [255, 255, 255], 0.65);
   const sidebarMutedRgb = mixRgb(accentRgb, [255, 255, 255], 0.78);
 
+  const templateId: CertificateTemplateId =
+    merged.templateId === "ribbon-modern" ||
+    merged.templateId === "classic-navy-gold" ||
+    merged.templateId === "emerald-heritage"
+      ? merged.templateId
+      : "modern-sidebar";
+
   return {
+    templateId,
     primaryColor: rgbToHex(primaryRgb),
     darkColor: rgbToHex(darkRgb),
     accentColor: rgbToHex(accentRgb),
@@ -1722,6 +1732,1360 @@ async function drawCanvasSignatures(
 }
 
 // ============================================================================
+// EXTRA TEMPLATES (2, 3, 4) — SHARED HELPERS, PDF & CANVAS RENDERERS
+// ============================================================================
+
+function splitCertificateHeading(titleText: string): {
+  mainWord: string;
+  subLine: string;
+} {
+  const clean = (titleText || "CERTIFICATE OF PARTICIPATION").trim();
+  const match = clean.match(/^CERTIFICATE\s+(OF\s+.+)$/i);
+  if (match) {
+    const rest = match[1].trim();
+    const pretty = rest
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    return { mainWord: "CERTIFICATE", subLine: pretty.replace(/^Of\s+/, "of ") };
+  }
+  return { mainWord: clean, subLine: "" };
+}
+
+function drawPdfPolygon(
+  doc: jsPDF,
+  pts: [number, number][],
+  fillRgb?: [number, number, number] | null,
+  strokeRgb?: [number, number, number] | null,
+  lineWidth = 0.4
+) {
+  if (pts.length < 3) return;
+  const deltas: [number, number][] = [];
+  for (let i = 1; i < pts.length; i++) {
+    deltas.push([pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]]);
+  }
+  const style =
+    fillRgb && strokeRgb ? "FD" : fillRgb ? "F" : strokeRgb ? "S" : "S";
+  if (fillRgb) doc.setFillColor(...fillRgb);
+  if (strokeRgb) {
+    doc.setDrawColor(...strokeRgb);
+    doc.setLineWidth(lineWidth);
+  }
+  doc.lines(deltas, pts[0][0], pts[0][1], [1, 1], style, true);
+}
+
+function drawCanvasPolygonPath(
+  ctx: CanvasRenderingContext2D,
+  pts: [number, number][],
+  fillStyle?: string | CanvasGradient,
+  strokeStyle?: string | CanvasGradient,
+  lineWidth = 0.4
+) {
+  if (pts.length < 3) return;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    ctx.lineTo(pts[i][0], pts[i][1]);
+  }
+  ctx.closePath();
+  if (fillStyle) {
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+  }
+  if (strokeStyle) {
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  }
+}
+
+function drawPdfCompactQrFooter(
+  doc: jsPDF,
+  certId: string,
+  formattedDate: string,
+  qrDataUrl: string,
+  theme: ResolvedCertTheme,
+  centerX: number,
+  y: number
+) {
+  const pillW = 92;
+  const pillH = 14.5;
+  const startX = centerX - pillW / 2;
+
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(...mixRgb(theme.accentRgb, [220, 225, 222], 0.45));
+  doc.setLineWidth(0.32);
+  doc.roundedRect(startX, y, pillW, pillH, 2.2, 2.2, "FD");
+
+  if (qrDataUrl) {
+    doc.addImage(qrDataUrl, "PNG", startX + 2.2, y + 1.4, 11.7, 11.7);
+  }
+
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(6.3);
+  doc.setTextColor(...theme.primaryRgb);
+  doc.text("VERIFIED FOSS CEPRN CERTIFICATE", startX + 16.5, y + 5.2);
+
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(6.8);
+  doc.setTextColor(30, 41, 35);
+  doc.text(`ID: ${certId}`, startX + 16.5, y + 9.2);
+
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(5.7);
+  doc.setTextColor(100, 112, 105);
+  doc.text(`Issued: ${formattedDate} • Scan QR to verify`, startX + 16.5, y + 12.6);
+}
+
+async function drawCanvasCompactQrFooter(
+  ctx: CanvasRenderingContext2D,
+  certId: string,
+  formattedDate: string,
+  qrDataUrl: string,
+  theme: ResolvedCertTheme,
+  centerX: number,
+  y: number
+) {
+  const pillW = 92;
+  const pillH = 14.5;
+  const startX = centerX - pillW / 2;
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.strokeStyle = rgbToHex(mixRgb(theme.accentRgb, [220, 225, 222], 0.45));
+  ctx.lineWidth = 0.32;
+  ctx.beginPath();
+  ctx.roundRect(startX, y, pillW, pillH, 2.2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (qrDataUrl) {
+    try {
+      const qr = await loadImage(qrDataUrl);
+      ctx.drawImage(qr, startX + 2.2, y + 1.4, 11.7, 11.7);
+    } catch {}
+  }
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = theme.primaryColor;
+  ctx.font = "bold 2.15px Inter";
+  ctx.fillText("VERIFIED FOSS CEPRN CERTIFICATE", startX + 16.5, y + 5.2);
+
+  ctx.fillStyle = "#1E2923";
+  ctx.font = "bold 2.35px Inter";
+  ctx.fillText(`ID: ${certId}`, startX + 16.5, y + 9.2);
+
+  ctx.fillStyle = "#647069";
+  ctx.font = "1.95px Inter";
+  ctx.fillText(`Issued: ${formattedDate} • Scan QR to verify`, startX + 16.5, y + 12.6);
+}
+
+// ============================================================================
+// TEMPLATE 2: DIAGONAL RIBBON SHOWCASE (1491 x 1055)
+// ============================================================================
+
+async function renderPdfTemplateRibbonModern(params: {
+  doc: jsPDF;
+  attendeeName: string;
+  eventTitle: string;
+  formattedDate: string;
+  certId: string;
+  qrDataUrl: string;
+  preparedSignatures: string[];
+  crestLogoSrc: string;
+  fossLogoSrc: string;
+  theme: ResolvedCertTheme;
+}) {
+  const {
+    doc,
+    attendeeName,
+    eventTitle,
+    formattedDate,
+    certId,
+    qrDataUrl,
+    preparedSignatures,
+    crestLogoSrc,
+    fossLogoSrc,
+    theme,
+  } = params;
+
+  const RX = PAGE_W / 1491;
+  const RY = PAGE_H / 1055;
+  const px = (v: number) => v * RX;
+  const py = (v: number) => v * RY;
+
+  const softOuter = mixRgb(theme.accentRgb, [238, 244, 240], 0.82);
+  const softInner = mixRgb(theme.paperRgb, [243, 246, 243], 0.75);
+  const paleTint = mixRgb(theme.accentRgb, [245, 250, 246], 0.78);
+  const deepCorner = mixRgb(theme.darkRgb, [7, 29, 21], 0.55);
+
+  // Paper background
+  doc.setFillColor(...theme.paperRgb);
+  doc.rect(0, 0, PAGE_W, PAGE_H, "F");
+
+  // Soft diagonal triangles
+  drawPdfPolygon(doc, [[0, 0], [px(465), 0], [0, py(465)]], softOuter);
+  drawPdfPolygon(doc, [[0, 0], [px(410), 0], [0, py(410)]], softInner);
+  drawPdfPolygon(doc, [[px(1491), 0], [px(1190), 0], [px(1491), py(300)]], paleTint);
+  drawPdfPolygon(doc, [[px(1491), py(1055)], [px(900), py(1055)], [px(1491), py(464)]], softInner);
+  drawPdfPolygon(doc, [[px(1491), py(1055)], [px(1030), py(1055)], [px(1491), py(594)]], paleTint);
+  drawPdfPolygon(doc, [[0, py(1055)], [0, py(620)], [px(435), py(1055)]], paleTint);
+  drawPdfPolygon(doc, [[0, py(1055)], [0, py(760)], [px(295), py(1055)]], softOuter);
+
+  // Upper-left geometric corner
+  drawPdfPolygon(
+    doc,
+    [[0, 0], [px(372), 0], [px(263), py(109)], [px(242), py(119)], [px(89), py(119)], [0, py(209)]],
+    deepCorner
+  );
+  drawPdfPolygon(doc, [[0, 0], [px(121), 0], [0, py(121)]], theme.accentRgb);
+  doc.setDrawColor(255, 255, 255);
+  doc.setLineWidth(0.75);
+  drawPdfPolyline(doc, [
+    [0, py(183)],
+    [px(68), py(114)],
+    [px(91), py(110)],
+    [px(236), py(110)],
+    [px(259), py(96)],
+    [px(355), 0],
+  ]);
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.75);
+  doc.line(0, py(240), px(87), py(153));
+
+  // Lower-right geometric corner
+  drawPdfPolygon(
+    doc,
+    [
+      [px(1491), py(1055)],
+      [px(1119), py(1055)],
+      [px(1228), py(946)],
+      [px(1248), py(936)],
+      [px(1402), py(936)],
+      [px(1491), py(846)],
+    ],
+    deepCorner
+  );
+  drawPdfPolygon(
+    doc,
+    [[px(1491), py(1055)], [px(1370), py(1055)], [px(1491), py(934)]],
+    theme.accentRgb
+  );
+  doc.setDrawColor(255, 255, 255);
+  doc.setLineWidth(0.75);
+  drawPdfPolyline(doc, [
+    [px(1491), py(872)],
+    [px(1424), py(940)],
+    [px(1400), py(945)],
+    [px(1255), py(945)],
+    [px(1232), py(959)],
+    [px(1136), py(1055)],
+  ]);
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.75);
+  doc.line(px(1491), py(815), px(1404), py(902));
+
+  // Dot patterns (upper-right & lower-left)
+  doc.setFillColor(...theme.accentRgb);
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      doc.circle(px(1370 + col * 26), py(70 + row * 26), 0.55, "F");
+      doc.circle(px(43 + col * 26), py(890 + row * 26), 0.55, "F");
+    }
+  }
+
+  // Logos centered at top with vertical divider
+  const centerX = PAGE_W / 2;
+  await addPdfImage(doc, crestLogoSrc, centerX - 36, 13.5, 28, 22);
+  doc.setDrawColor(38, 52, 45);
+  doc.setLineWidth(0.35);
+  doc.line(centerX - 2.5, 14.5, centerX - 2.5, 34.5);
+  await addPdfImage(doc, fossLogoSrc, centerX + 3, 14.5, 44, 20);
+
+  // Club header & subheader with flanking lines
+  doc.setFont("InterBlack", "normal");
+  doc.setFontSize(12.2);
+  doc.setTextColor(16, 22, 25);
+  doc.text("FREE AND OPEN SOURCE SOFTWARE CLUB", centerX, 46.5, { align: "center" });
+
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(8.2);
+  doc.setTextColor(32, 44, 38);
+  const subLabel = "FOSSCEPRN   |   COLLEGE OF ENGINEERING PERUMON";
+  doc.text(subLabel, centerX, 53.5, { align: "center" });
+  const subW = doc.getTextWidth(subLabel);
+  doc.setDrawColor(...theme.borderRgb);
+  doc.setLineWidth(0.45);
+  doc.line(centerX - subW / 2 - 22, 52.3, centerX - subW / 2 - 4, 52.3);
+  doc.line(centerX + subW / 2 + 4, 52.3, centerX + subW / 2 + 22, 52.3);
+
+  // Hexagonal ribbon banner
+  const rLeft = 28;
+  const rRight = PAGE_W - 28;
+  const rTop = 62;
+  const rBot = 81;
+  const rMidY = (rTop + rBot) / 2;
+  const tip = 9;
+  drawPdfPolygon(
+    doc,
+    [
+      [rLeft + tip, rTop],
+      [rRight - tip, rTop],
+      [rRight, rMidY],
+      [rRight - tip, rBot],
+      [rLeft + tip, rBot],
+      [rLeft, rMidY],
+    ],
+    theme.accentRgb
+  );
+  drawPdfPolygon(
+    doc,
+    [
+      [rLeft + tip + 0.8, rTop + 1.1],
+      [rRight - tip - 0.8, rTop + 1.1],
+      [rRight - 1.3, rMidY],
+      [rRight - tip - 0.8, rBot - 1.1],
+      [rLeft + tip + 0.8, rBot - 1.1],
+      [rLeft + 1.3, rMidY],
+    ],
+    theme.darkRgb
+  );
+
+  doc.setFont("InterBlack", "normal");
+  doc.setTextColor(255, 255, 255);
+  fitText(doc, theme.titleText, rRight - rLeft - 24, 18.5, 11);
+  doc.text(theme.titleText, centerX, 73.8, { align: "center" });
+
+  // Award subtitle
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(8.8);
+  doc.setTextColor(40, 52, 46);
+  doc.text(theme.subtitleText, centerX, 91.5, { align: "center" });
+
+  // Recipient name (Georgia serif style via Times bold-italic)
+  doc.setFont("times", "bold");
+  doc.setTextColor(...theme.primaryRgb);
+  fitText(doc, attendeeName, 210, 24, 14);
+  doc.text(attendeeName, centerX, 103.5, { align: "center" });
+
+  // Diamond-tipped underline
+  const lineStart = 42;
+  const lineEnd = PAGE_W - 42;
+  const lineY = 107.5;
+  doc.setDrawColor(...theme.primaryRgb);
+  doc.setLineWidth(0.5);
+  doc.line(lineStart, lineY, lineEnd, lineY);
+  drawPdfPolygon(
+    doc,
+    [
+      [lineStart, lineY - 1.6],
+      [lineStart + 1.6, lineY],
+      [lineStart, lineY + 1.6],
+      [lineStart - 1.6, lineY],
+    ],
+    theme.accentRgb
+  );
+  drawPdfPolygon(
+    doc,
+    [
+      [lineEnd, lineY - 1.6],
+      [lineEnd + 1.6, lineY],
+      [lineEnd, lineY + 1.6],
+      [lineEnd - 1.6, lineY],
+    ],
+    theme.accentRgb
+  );
+
+  // Description paragraph
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(9.6);
+  doc.setTextColor(32, 42, 38);
+  const desc = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}.`;
+  const descLines = doc.splitTextToSize(desc, 224);
+  doc.text(descLines, centerX, 118, { align: "center", lineHeightFactor: 1.4 });
+
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(8.8);
+  doc.setTextColor(75, 88, 80);
+  doc.text(
+    "With appreciation for their enthusiasm, learning and contribution to the open-source community.",
+    centerX,
+    133,
+    { align: "center" }
+  );
+
+  // Signatures (4 evenly spaced)
+  const sigCenters = [52, 115, 182, 245];
+  const sigY = 143;
+  const sigLineY = 158;
+  for (let i = 0; i < SIGNATURES.length; i++) {
+    const s = SIGNATURES[i];
+    const cx = sigCenters[i];
+    await addPdfImage(doc, preparedSignatures[i] || s.src, cx - 19, sigY, 38, 13.5);
+    doc.setDrawColor(...theme.accentRgb);
+    doc.setLineWidth(0.45);
+    doc.line(cx - 21, sigLineY, cx + 21, sigLineY);
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(7.6);
+    doc.setTextColor(16, 22, 25);
+    fitText(doc, s.name, 42, 7.6, 5.4);
+    doc.text(s.name, cx, 163.2, { align: "center" });
+    doc.setFont("Inter", "normal");
+    doc.setFontSize(6.4);
+    doc.setTextColor(80, 90, 84);
+    fitText(doc, s.role, 42, 6.4, 4.8);
+    doc.text(s.role, cx, 167.8, { align: "center" });
+  }
+
+  // Centered verification pill clear of lower corner artwork
+  drawPdfCompactQrFooter(doc, certId, formattedDate, qrDataUrl, theme, centerX, 178);
+}
+
+async function renderCanvasTemplateRibbonModern(params: {
+  ctx: CanvasRenderingContext2D;
+  attendeeName: string;
+  eventTitle: string;
+  formattedDate: string;
+  certId: string;
+  qrDataUrl: string;
+  preparedSignatures: string[];
+  crestLogoSrc: string;
+  fossLogoSrc: string;
+  theme: ResolvedCertTheme;
+}) {
+  const {
+    ctx,
+    attendeeName,
+    eventTitle,
+    formattedDate,
+    certId,
+    qrDataUrl,
+    preparedSignatures,
+    crestLogoSrc,
+    fossLogoSrc,
+    theme,
+  } = params;
+
+  const RX = PAGE_W / 1491;
+  const RY = PAGE_H / 1055;
+  const px = (v: number) => v * RX;
+  const py = (v: number) => v * RY;
+
+  const softOuter = rgbToHex(mixRgb(theme.accentRgb, [238, 244, 240], 0.82));
+  const softInner = rgbToHex(mixRgb(theme.paperRgb, [243, 246, 243], 0.75));
+  const paleTint = rgbToHex(mixRgb(theme.accentRgb, [245, 250, 246], 0.78));
+  const deepCorner = rgbToHex(mixRgb(theme.darkRgb, [7, 29, 21], 0.55));
+
+  ctx.fillStyle = theme.paperBgColor;
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+  drawCanvasPolygonPath(ctx, [[0, 0], [px(465), 0], [0, py(465)]], softOuter);
+  drawCanvasPolygonPath(ctx, [[0, 0], [px(410), 0], [0, py(410)]], softInner);
+  drawCanvasPolygonPath(ctx, [[px(1491), 0], [px(1190), 0], [px(1491), py(300)]], paleTint);
+  drawCanvasPolygonPath(ctx, [[px(1491), py(1055)], [px(900), py(1055)], [px(1491), py(464)]], softInner);
+  drawCanvasPolygonPath(ctx, [[px(1491), py(1055)], [px(1030), py(1055)], [px(1491), py(594)]], paleTint);
+  drawCanvasPolygonPath(ctx, [[0, py(1055)], [0, py(620)], [px(435), py(1055)]], paleTint);
+  drawCanvasPolygonPath(ctx, [[0, py(1055)], [0, py(760)], [px(295), py(1055)]], softOuter);
+
+  drawCanvasPolygonPath(
+    ctx,
+    [[0, 0], [px(372), 0], [px(263), py(109)], [px(242), py(119)], [px(89), py(119)], [0, py(209)]],
+    deepCorner
+  );
+  drawCanvasPolygonPath(ctx, [[0, 0], [px(121), 0], [0, py(121)]], theme.accentColor);
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 0.75;
+  drawCanvasPolyline(ctx, [
+    [0, py(183)],
+    [px(68), py(114)],
+    [px(91), py(110)],
+    [px(236), py(110)],
+    [px(259), py(96)],
+    [px(355), 0],
+  ]);
+  ctx.strokeStyle = theme.accentColor;
+  drawCanvasPolyline(ctx, [[0, py(240)], [px(87), py(153)]]);
+
+  drawCanvasPolygonPath(
+    ctx,
+    [
+      [px(1491), py(1055)],
+      [px(1119), py(1055)],
+      [px(1228), py(946)],
+      [px(1248), py(936)],
+      [px(1402), py(936)],
+      [px(1491), py(846)],
+    ],
+    deepCorner
+  );
+  drawCanvasPolygonPath(
+    ctx,
+    [[px(1491), py(1055)], [px(1370), py(1055)], [px(1491), py(934)]],
+    theme.accentColor
+  );
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 0.75;
+  drawCanvasPolyline(ctx, [
+    [px(1491), py(872)],
+    [px(1424), py(940)],
+    [px(1400), py(945)],
+    [px(1255), py(945)],
+    [px(1232), py(959)],
+    [px(1136), py(1055)],
+  ]);
+  ctx.strokeStyle = theme.accentColor;
+  drawCanvasPolyline(ctx, [[px(1491), py(815)], [px(1404), py(902)]]);
+
+  // Dots
+  ctx.fillStyle = theme.accentColor;
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      ctx.beginPath();
+      ctx.arc(px(1370 + col * 26), py(70 + row * 26), 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(px(43 + col * 26), py(890 + row * 26), 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Logos
+  const centerX = PAGE_W / 2;
+  const crest = await loadImage(crestLogoSrc);
+  const foss = await loadImage(fossLogoSrc);
+  drawCanvasImage(ctx, crest, centerX - 36, 13.5, 28, 22);
+  ctx.strokeStyle = "#26342D";
+  ctx.lineWidth = 0.35;
+  ctx.beginPath();
+  ctx.moveTo(centerX - 2.5, 14.5);
+  ctx.lineTo(centerX - 2.5, 34.5);
+  ctx.stroke();
+  drawCanvasImage(ctx, foss, centerX + 3, 14.5, 44, 20);
+
+  // Header text
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#101619";
+  ctx.font = "900 4.3px Inter";
+  ctx.fillText("FREE AND OPEN SOURCE SOFTWARE CLUB", centerX, 46.5);
+
+  ctx.fillStyle = "#202C26";
+  ctx.font = "bold 2.85px Inter";
+  const subLabel = "FOSSCEPRN   |   COLLEGE OF ENGINEERING PERUMON";
+  ctx.fillText(subLabel, centerX, 53.5);
+  const subW = ctx.measureText(subLabel).width;
+  ctx.strokeStyle = theme.borderColor;
+  ctx.lineWidth = 0.45;
+  drawCanvasPolyline(ctx, [[centerX - subW / 2 - 22, 52.3], [centerX - subW / 2 - 4, 52.3]]);
+  drawCanvasPolyline(ctx, [[centerX + subW / 2 + 4, 52.3], [centerX + subW / 2 + 22, 52.3]]);
+
+  // Ribbon banner
+  const rLeft = 28;
+  const rRight = PAGE_W - 28;
+  const rTop = 62;
+  const rBot = 81;
+  const rMidY = (rTop + rBot) / 2;
+  const tip = 9;
+  drawCanvasPolygonPath(
+    ctx,
+    [
+      [rLeft + tip, rTop],
+      [rRight - tip, rTop],
+      [rRight, rMidY],
+      [rRight - tip, rBot],
+      [rLeft + tip, rBot],
+      [rLeft, rMidY],
+    ],
+    theme.accentColor
+  );
+  const rGrad = ctx.createLinearGradient(0, rTop, 0, rBot);
+  rGrad.addColorStop(0, theme.darkColor);
+  rGrad.addColorStop(1, theme.primaryColor);
+  drawCanvasPolygonPath(
+    ctx,
+    [
+      [rLeft + tip + 0.8, rTop + 1.1],
+      [rRight - tip - 0.8, rTop + 1.1],
+      [rRight - 1.3, rMidY],
+      [rRight - tip - 0.8, rBot - 1.1],
+      [rLeft + tip + 0.8, rBot - 1.1],
+      [rLeft + 1.3, rMidY],
+    ],
+    rGrad
+  );
+
+  ctx.fillStyle = "#FFFFFF";
+  canvasFitFont(ctx, theme.titleText, rRight - rLeft - 24, 6.4, 3.8, "Inter", "900");
+  ctx.fillText(theme.titleText, centerX, 73.8);
+
+  ctx.fillStyle = "#28342E";
+  ctx.font = "bold 3.1px Inter";
+  ctx.fillText(theme.subtitleText, centerX, 91.5);
+
+  ctx.fillStyle = theme.primaryColor;
+  canvasFitFont(ctx, attendeeName, 210, 8.4, 4.8, "Georgia, serif", "bold");
+  ctx.fillText(attendeeName, centerX, 103.5);
+
+  const lineStart = 42;
+  const lineEnd = PAGE_W - 42;
+  const lineY = 107.5;
+  ctx.strokeStyle = theme.primaryColor;
+  ctx.lineWidth = 0.5;
+  drawCanvasPolyline(ctx, [[lineStart, lineY], [lineEnd, lineY]]);
+  drawCanvasDiamond(ctx, lineStart, lineY, 1.6, theme.accentColor);
+  drawCanvasDiamond(ctx, lineEnd, lineY, 1.6, theme.accentColor);
+
+  ctx.fillStyle = "#202A26";
+  ctx.font = "3.35px Inter";
+  const desc = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}.`;
+  const descLines = canvasWrap(ctx, desc, 224);
+  descLines.forEach((line, i) => {
+    ctx.fillText(line, centerX, 118 + i * 4.6);
+  });
+
+  ctx.fillStyle = "#4B5850";
+  ctx.font = "3.05px Inter";
+  ctx.fillText(
+    "With appreciation for their enthusiasm, learning and contribution to the open-source community.",
+    centerX,
+    133
+  );
+
+  // Signatures
+  const sigCenters = [52, 115, 182, 245];
+  const sigY = 143;
+  const sigLineY = 158;
+  for (let i = 0; i < SIGNATURES.length; i++) {
+    const s = SIGNATURES[i];
+    const cx = sigCenters[i];
+    try {
+      const img = await loadImage(preparedSignatures[i] || s.src);
+      drawCanvasImage(ctx, img, cx - 19, sigY, 38, 13.5);
+    } catch {}
+    ctx.strokeStyle = theme.accentColor;
+    ctx.lineWidth = 0.45;
+    drawCanvasPolyline(ctx, [[cx - 21, sigLineY], [cx + 21, sigLineY]]);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#101619";
+    canvasFitFont(ctx, s.name, 42, 2.65, 1.85, "Inter", "bold");
+    ctx.fillText(s.name, cx, 163.2);
+    ctx.fillStyle = "#505A54";
+    canvasFitFont(ctx, s.role, 42, 2.2, 1.65, "Inter", "normal");
+    ctx.fillText(s.role, cx, 167.8);
+  }
+
+  await drawCanvasCompactQrFooter(ctx, certId, formattedDate, qrDataUrl, theme, centerX, 178);
+}
+
+// ============================================================================
+// TEMPLATE 3: CLASSIC FORMAL DOUBLE-BORDER (1122 x 794)
+// ============================================================================
+
+async function renderPdfTemplateClassicNavyGold(params: {
+  doc: jsPDF;
+  attendeeName: string;
+  eventTitle: string;
+  formattedDate: string;
+  certId: string;
+  qrDataUrl: string;
+  preparedSignatures: string[];
+  crestLogoSrc: string;
+  fossLogoSrc: string;
+  theme: ResolvedCertTheme;
+}) {
+  const {
+    doc,
+    attendeeName,
+    eventTitle,
+    formattedDate,
+    certId,
+    qrDataUrl,
+    preparedSignatures,
+    crestLogoSrc,
+    fossLogoSrc,
+    theme,
+  } = params;
+
+  const RX = PAGE_W / 1122;
+  const RY = PAGE_H / 794;
+  const px = (v: number) => v * RX;
+  const py = (v: number) => v * RY;
+
+  doc.setFillColor(...theme.paperRgb);
+  doc.rect(0, 0, PAGE_W, PAGE_H, "F");
+
+  // Outer & inner double frame borders
+  doc.setDrawColor(...theme.primaryRgb);
+  doc.setLineWidth(0.8);
+  doc.rect(px(18), py(18), PAGE_W - px(36), PAGE_H - py(36));
+
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.32);
+  doc.rect(px(26), py(26), PAGE_W - px(52), PAGE_H - py(52));
+
+  // Four symmetric ornate corner triangles
+  const corners: Array<{ mx: (x: number) => number; my: (y: number) => number }> = [
+    { mx: (x) => px(x), my: (y) => py(y) },
+    { mx: (x) => PAGE_W - px(x), my: (y) => py(y) },
+    { mx: (x) => px(x), my: (y) => PAGE_H - py(y) },
+    { mx: (x) => PAGE_W - px(x), my: (y) => PAGE_H - py(y) },
+  ];
+
+  const lighterAccent = mixRgb(theme.accentRgb, [255, 255, 255], 0.35);
+  for (const c of corners) {
+    drawPdfPolygon(
+      doc,
+      [[c.mx(0), c.my(0)], [c.mx(180), c.my(0)], [c.mx(0), c.my(180)]],
+      theme.primaryRgb
+    );
+    drawPdfPolygon(
+      doc,
+      [[c.mx(0), c.my(0)], [c.mx(116), c.my(0)], [c.mx(0), c.my(116)]],
+      theme.darkRgb
+    );
+    doc.setDrawColor(...theme.accentRgb);
+    doc.setLineWidth(1.55);
+    doc.line(c.mx(0), c.my(166), c.mx(166), c.my(0));
+    doc.setLineWidth(0.4);
+    doc.line(c.mx(0), c.my(190), c.mx(190), c.my(0));
+    doc.setDrawColor(...lighterAccent);
+    doc.setLineWidth(0.4);
+    drawPdfPolyline(doc, [[c.mx(34), c.my(115)], [c.mx(34), c.my(34)], [c.mx(115), c.my(34)]]);
+    doc.setLineWidth(0.28);
+    drawPdfPolyline(doc, [[c.mx(45), c.my(91)], [c.mx(45), c.my(45)], [c.mx(91), c.my(45)]]);
+  }
+
+  // Logos + Gold Divider
+  const centerX = PAGE_W / 2;
+  await addPdfImage(doc, crestLogoSrc, centerX - 31, 13, 24, 19);
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.35);
+  doc.line(centerX - 2, 14.5, centerX - 2, 30.5);
+  await addPdfImage(doc, fossLogoSrc, centerX + 3, 13.5, 42, 18);
+
+  // Institution & Club
+  doc.setFont("times", "bold");
+  doc.setFontSize(13.2);
+  doc.setTextColor(...theme.primaryRgb);
+  doc.text("COLLEGE OF ENGINEERING PERUMON", centerX, 39.5, { align: "center" });
+
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(7.2);
+  doc.setTextColor(81, 91, 104);
+  doc.text("FREE AND OPEN SOURCE SOFTWARE CLUB", centerX, 45.2, { align: "center" });
+
+  // Gold Ornament Divider
+  const ornY = 50.5;
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.35);
+  doc.line(centerX - 55, ornY, centerX - 6, ornY);
+  doc.line(centerX + 6, ornY, centerX + 55, ornY);
+  drawPdfPolygon(
+    doc,
+    [[centerX, ornY - 2], [centerX + 3.2, ornY], [centerX, ornY + 2], [centerX - 3.2, ornY]],
+    theme.accentRgb
+  );
+  doc.circle(centerX - 5.8, ornY, 0.55, "F");
+  doc.circle(centerX + 5.8, ornY, 0.55, "F");
+
+  // Main Serif Heading & Subline
+  const heading = splitCertificateHeading(theme.titleText);
+  doc.setFont("times", "bold");
+  doc.setTextColor(...theme.primaryRgb);
+  fitText(doc, heading.mainWord, 210, 31, 17);
+  doc.text(heading.mainWord, centerX, 66.5, { align: "center" });
+
+  if (heading.subLine) {
+    doc.setFont("times", "normal");
+    doc.setFontSize(14.5);
+    doc.setTextColor(...theme.borderRgb);
+    doc.text(heading.subLine.toUpperCase(), centerX, 75, { align: "center" });
+  }
+
+  // Awarded To + Name
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(7.8);
+  doc.setTextColor(83, 91, 102);
+  doc.text(theme.subtitleText, centerX, 85, { align: "center" });
+
+  doc.setFont("times", "bolditalic");
+  doc.setTextColor(...theme.primaryRgb);
+  fitText(doc, attendeeName, 195, 22, 13);
+  doc.text(attendeeName, centerX, 97.5, { align: "center" });
+
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.38);
+  doc.line(centerX - 88, 101.2, centerX + 88, 101.2);
+
+  // Formal serif description
+  doc.setFont("times", "normal");
+  doc.setFontSize(10.8);
+  doc.setTextColor(48, 55, 68);
+  const body = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}, with appreciation for their dedication and enthusiasm.`;
+  const bodyLines = doc.splitTextToSize(body, 212);
+  doc.text(bodyLines, centerX, 112.5, { align: "center", lineHeightFactor: 1.45 });
+
+  // Four Signatures
+  const sigCenters = [58, 119, 178, 239];
+  const sigY = 138.5;
+  const sigLineY = 152.5;
+  for (let i = 0; i < SIGNATURES.length; i++) {
+    const s = SIGNATURES[i];
+    const cx = sigCenters[i];
+    await addPdfImage(doc, preparedSignatures[i] || s.src, cx - 17, sigY, 34, 12.5);
+    doc.setDrawColor(...theme.accentRgb);
+    doc.setLineWidth(0.3);
+    doc.line(cx - 21, sigLineY, cx + 21, sigLineY);
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(7.4);
+    doc.setTextColor(...theme.primaryRgb);
+    fitText(doc, s.name, 42, 7.4, 5.2);
+    doc.text(s.name, cx, 157.5, { align: "center" });
+    doc.setFont("Inter", "normal");
+    doc.setFontSize(6.2);
+    doc.setTextColor(83, 91, 102);
+    fitText(doc, s.role, 42, 6.2, 4.6);
+    doc.text(s.role, cx, 162, { align: "center" });
+  }
+
+  // Compact QR Verification Badge centered cleanly above bottom border
+  drawPdfCompactQrFooter(doc, certId, formattedDate, qrDataUrl, theme, centerX, 172);
+}
+
+async function renderCanvasTemplateClassicNavyGold(params: {
+  ctx: CanvasRenderingContext2D;
+  attendeeName: string;
+  eventTitle: string;
+  formattedDate: string;
+  certId: string;
+  qrDataUrl: string;
+  preparedSignatures: string[];
+  crestLogoSrc: string;
+  fossLogoSrc: string;
+  theme: ResolvedCertTheme;
+}) {
+  const {
+    ctx,
+    attendeeName,
+    eventTitle,
+    formattedDate,
+    certId,
+    qrDataUrl,
+    preparedSignatures,
+    crestLogoSrc,
+    fossLogoSrc,
+    theme,
+  } = params;
+
+  const RX = PAGE_W / 1122;
+  const RY = PAGE_H / 794;
+  const px = (v: number) => v * RX;
+  const py = (v: number) => v * RY;
+
+  ctx.fillStyle = theme.paperBgColor;
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+  ctx.strokeStyle = theme.primaryColor;
+  ctx.lineWidth = 0.8;
+  ctx.strokeRect(px(18), py(18), PAGE_W - px(36), PAGE_H - py(36));
+
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 0.32;
+  ctx.strokeRect(px(26), py(26), PAGE_W - px(52), PAGE_H - py(52));
+
+  const corners: Array<{ mx: (x: number) => number; my: (y: number) => number }> = [
+    { mx: (x) => px(x), my: (y) => py(y) },
+    { mx: (x) => PAGE_W - px(x), my: (y) => py(y) },
+    { mx: (x) => px(x), my: (y) => PAGE_H - py(y) },
+    { mx: (x) => PAGE_W - px(x), my: (y) => PAGE_H - py(y) },
+  ];
+
+  const lighterAccent = rgbToHex(mixRgb(theme.accentRgb, [255, 255, 255], 0.35));
+  for (const c of corners) {
+    drawCanvasPolygonPath(
+      ctx,
+      [[c.mx(0), c.my(0)], [c.mx(180), c.my(0)], [c.mx(0), c.my(180)]],
+      theme.primaryColor
+    );
+    drawCanvasPolygonPath(
+      ctx,
+      [[c.mx(0), c.my(0)], [c.mx(116), c.my(0)], [c.mx(0), c.my(116)]],
+      theme.darkColor
+    );
+    ctx.strokeStyle = theme.accentColor;
+    ctx.lineWidth = 1.55;
+    drawCanvasPolyline(ctx, [[c.mx(0), c.my(166)], [c.mx(166), c.my(0)]]);
+    ctx.lineWidth = 0.4;
+    drawCanvasPolyline(ctx, [[c.mx(0), c.my(190)], [c.mx(190), c.my(0)]]);
+    ctx.strokeStyle = lighterAccent;
+    ctx.lineWidth = 0.4;
+    drawCanvasPolyline(ctx, [[c.mx(34), c.my(115)], [c.mx(34), c.my(34)], [c.mx(115), c.my(34)]]);
+    ctx.lineWidth = 0.28;
+    drawCanvasPolyline(ctx, [[c.mx(45), c.my(91)], [c.mx(45), c.my(45)], [c.mx(91), c.my(45)]]);
+  }
+
+  const centerX = PAGE_W / 2;
+  const crest = await loadImage(crestLogoSrc);
+  const foss = await loadImage(fossLogoSrc);
+  drawCanvasImage(ctx, crest, centerX - 31, 13, 24, 19);
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 0.35;
+  drawCanvasPolyline(ctx, [[centerX - 2, 14.5], [centerX - 2, 30.5]]);
+  drawCanvasImage(ctx, foss, centerX + 3, 13.5, 42, 18);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = theme.primaryColor;
+  ctx.font = "bold 4.6px Georgia, serif";
+  ctx.fillText("COLLEGE OF ENGINEERING PERUMON", centerX, 39.5);
+
+  ctx.fillStyle = "#515B68";
+  ctx.font = "bold 2.5px Inter";
+  ctx.fillText("FREE AND OPEN SOURCE SOFTWARE CLUB", centerX, 45.2);
+
+  const ornY = 50.5;
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 0.35;
+  drawCanvasPolyline(ctx, [[centerX - 55, ornY], [centerX - 6, ornY]]);
+  drawCanvasPolyline(ctx, [[centerX + 6, ornY], [centerX + 55, ornY]]);
+  drawCanvasPolygonPath(
+    ctx,
+    [[centerX, ornY - 2], [centerX + 3.2, ornY], [centerX, ornY + 2], [centerX - 3.2, ornY]],
+    theme.accentColor
+  );
+  ctx.fillStyle = theme.accentColor;
+  ctx.beginPath();
+  ctx.arc(centerX - 5.8, ornY, 0.55, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(centerX + 5.8, ornY, 0.55, 0, Math.PI * 2);
+  ctx.fill();
+
+  const heading = splitCertificateHeading(theme.titleText);
+  ctx.fillStyle = theme.primaryColor;
+  canvasFitFont(ctx, heading.mainWord, 210, 10.9, 6, "Georgia, serif", "bold");
+  ctx.fillText(heading.mainWord, centerX, 66.5);
+
+  if (heading.subLine) {
+    ctx.fillStyle = theme.borderColor;
+    ctx.font = "5.1px Georgia, serif";
+    ctx.fillText(heading.subLine.toUpperCase(), centerX, 75);
+  }
+
+  ctx.fillStyle = "#535B66";
+  ctx.font = "2.75px Inter";
+  ctx.fillText(theme.subtitleText, centerX, 85);
+
+  ctx.fillStyle = theme.primaryColor;
+  canvasFitFont(ctx, attendeeName, 195, 7.7, 4.5, "Georgia, serif", "italic bold");
+  ctx.fillText(attendeeName, centerX, 97.5);
+
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 0.38;
+  drawCanvasPolyline(ctx, [[centerX - 88, 101.2], [centerX + 88, 101.2]]);
+
+  ctx.fillStyle = "#303744";
+  ctx.font = "3.8px Georgia, serif";
+  const body = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}, with appreciation for their dedication and enthusiasm.`;
+  const bodyLines = canvasWrap(ctx, body, 212);
+  bodyLines.forEach((line, i) => {
+    ctx.fillText(line, centerX, 112.5 + i * 5.2);
+  });
+
+  const sigCenters = [58, 119, 178, 239];
+  const sigY = 138.5;
+  const sigLineY = 152.5;
+  for (let i = 0; i < SIGNATURES.length; i++) {
+    const s = SIGNATURES[i];
+    const cx = sigCenters[i];
+    try {
+      const img = await loadImage(preparedSignatures[i] || s.src);
+      drawCanvasImage(ctx, img, cx - 17, sigY, 34, 12.5);
+    } catch {}
+    ctx.strokeStyle = theme.accentColor;
+    ctx.lineWidth = 0.3;
+    drawCanvasPolyline(ctx, [[cx - 21, sigLineY], [cx + 21, sigLineY]]);
+    ctx.textAlign = "center";
+    ctx.fillStyle = theme.primaryColor;
+    canvasFitFont(ctx, s.name, 42, 2.6, 1.85, "Inter", "bold");
+    ctx.fillText(s.name, cx, 157.5);
+    ctx.fillStyle = "#535B66";
+    canvasFitFont(ctx, s.role, 42, 2.15, 1.65, "Inter", "normal");
+    ctx.fillText(s.role, cx, 162);
+  }
+
+  await drawCanvasCompactQrFooter(ctx, certId, formattedDate, qrDataUrl, theme, centerX, 172);
+}
+
+// ============================================================================
+// TEMPLATE 4: HERITAGE DIAMOND LATTICE (1491 x 1055)
+// ============================================================================
+
+async function renderPdfTemplateEmeraldHeritage(params: {
+  doc: jsPDF;
+  attendeeName: string;
+  eventTitle: string;
+  formattedDate: string;
+  certId: string;
+  qrDataUrl: string;
+  preparedSignatures: string[];
+  crestLogoSrc: string;
+  fossLogoSrc: string;
+  theme: ResolvedCertTheme;
+}) {
+  const {
+    doc,
+    attendeeName,
+    eventTitle,
+    formattedDate,
+    certId,
+    qrDataUrl,
+    preparedSignatures,
+    crestLogoSrc,
+    fossLogoSrc,
+    theme,
+  } = params;
+
+  const RX = PAGE_W / 1491;
+  const RY = PAGE_H / 1055;
+  const px = (v: number) => v * RX;
+  const py = (v: number) => v * RY;
+
+  doc.setFillColor(...theme.paperRgb);
+  doc.rect(0, 0, PAGE_W, PAGE_H, "F");
+
+  const softOuter = mixRgb(theme.primaryRgb, [237, 242, 238], 0.88);
+  const softInner = mixRgb(theme.primaryRgb, [220, 231, 223], 0.78);
+  const diamondLine = mixRgb(theme.darkRgb, [255, 255, 255], 0.25);
+
+  // Upper-left & Lower-right deep gradient corner triangles
+  drawPdfPolygon(doc, [[0, 0], [px(300), 0], [0, py(300)]], theme.darkRgb);
+  drawPdfPolygon(doc, [[px(1491), py(1055)], [px(1191), py(1055)], [px(1491), py(755)]], theme.darkRgb);
+
+  // Subtle diamond grid texture inside upper-left & lower-right corners
+  doc.setDrawColor(...diamondLine);
+  doc.setLineWidth(0.18);
+  for (let gx = 0; gx < 210; gx += 24) {
+    for (let gy = 0; gy < 210 - gx; gy += 24) {
+      drawPdfPolygon(doc, [
+        [px(gx + 12), py(gy)],
+        [px(gx + 24), py(gy + 12)],
+        [px(gx + 12), py(gy + 24)],
+        [px(gx), py(gy + 12)],
+      ]);
+      const bx = 1491 - gx - 24;
+      const by = 1055 - gy - 24;
+      drawPdfPolygon(doc, [
+        [px(bx + 12), py(by)],
+        [px(bx + 24), py(by + 12)],
+        [px(bx + 12), py(by + 24)],
+        [px(bx), py(by + 12)],
+      ]);
+    }
+  }
+
+  // Thick diagonal metallic accent bands + secondary thin parallel lines
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(1.8);
+  doc.line(0, py(300), px(300), 0);
+  doc.line(px(1191), py(1055), px(1491), py(755));
+  doc.setLineWidth(0.42);
+  doc.line(0, py(322), px(322), 0);
+  doc.line(px(1169), py(1055), px(1491), py(733));
+
+  // Upper-right & Lower-left soft corner accents
+  drawPdfPolygon(doc, [[px(1300), 0], [px(1491), 0], [px(1491), py(191)]], softOuter);
+  drawPdfPolygon(doc, [[px(1350), 0], [px(1491), 0], [px(1491), py(141)]], softInner);
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.42);
+  doc.line(px(1320), 0, px(1491), py(171));
+
+  drawPdfPolygon(doc, [[0, py(1055)], [0, py(864)], [px(191), py(1055)]], softOuter);
+  drawPdfPolygon(doc, [[0, py(1055)], [0, py(914)], [px(141), py(1055)]], softInner);
+  doc.line(0, py(884), px(171), py(1055));
+
+  // Inner thin accent frame
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.3);
+  doc.rect(px(26), py(26), PAGE_W - px(52), PAGE_H - py(52));
+
+  // Centered Logos
+  const centerX = PAGE_W / 2;
+  await addPdfImage(doc, crestLogoSrc, centerX - 33, 13.5, 25, 21);
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.35);
+  doc.line(centerX - 2, 15, centerX - 2, 32.5);
+  await addPdfImage(doc, fossLogoSrc, centerX + 3, 14, 44, 20);
+
+  // Institution & Club
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(11.4);
+  doc.setTextColor(...theme.primaryRgb);
+  doc.text("COLLEGE OF ENGINEERING PERUMON", centerX, 40.5, { align: "center" });
+
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(7.4);
+  doc.setTextColor(101, 115, 108);
+  doc.text("FREE AND OPEN SOURCE SOFTWARE CLUB", centerX, 46, { align: "center" });
+
+  // Center diamond ornament divider
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.4);
+  doc.line(centerX - 52, 51, centerX - 6, 51);
+  doc.line(centerX + 6, 51, centerX + 52, 51);
+  drawPdfPolygon(
+    doc,
+    [[centerX, 49.1], [centerX + 4.5, 51], [centerX, 52.9], [centerX - 4.5, 51]],
+    theme.accentRgb
+  );
+
+  // Large serif CERTIFICATE + italic subtitle
+  const heading = splitCertificateHeading(theme.titleText);
+  doc.setFont("times", "bold");
+  doc.setTextColor(...theme.primaryRgb);
+  fitText(doc, heading.mainWord, 210, 32, 17);
+  doc.text(heading.mainWord, centerX, 66.5, { align: "center" });
+
+  if (heading.subLine) {
+    doc.setFont("times", "italic");
+    doc.setFontSize(15);
+    doc.setTextColor(...theme.borderRgb);
+    doc.text(heading.subLine, centerX, 74.8, { align: "center" });
+  }
+
+  // Awarded + Participant Name
+  doc.setFont("Inter", "normal");
+  doc.setFontSize(7.6);
+  doc.setTextColor(102, 115, 108);
+  doc.text(theme.subtitleText, centerX, 84.5, { align: "center" });
+
+  doc.setFont("times", "bolditalic");
+  doc.setTextColor(...theme.primaryRgb);
+  fitText(doc, attendeeName, 195, 22, 13);
+  doc.text(attendeeName, centerX, 97, { align: "center" });
+
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.5);
+  doc.line(centerX - 82, 101.2, centerX + 82, 101.2);
+
+  // Serif description
+  doc.setFont("times", "normal");
+  doc.setFontSize(10.8);
+  doc.setTextColor(53, 68, 62);
+  const body = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}, with appreciation for their enthusiasm and commitment.`;
+  const bodyLines = doc.splitTextToSize(body, 210);
+  doc.text(bodyLines, centerX, 112.5, { align: "center", lineHeightFactor: 1.45 });
+
+  // Four Signatures
+  const sigCenters = [58, 119, 178, 239];
+  const sigY = 138.5;
+  const sigLineY = 152.5;
+  for (let i = 0; i < SIGNATURES.length; i++) {
+    const s = SIGNATURES[i];
+    const cx = sigCenters[i];
+    await addPdfImage(doc, preparedSignatures[i] || s.src, cx - 17, sigY, 34, 12.5);
+    doc.setDrawColor(...theme.accentRgb);
+    doc.setLineWidth(0.32);
+    doc.line(cx - 21, sigLineY, cx + 21, sigLineY);
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(7.4);
+    doc.setTextColor(...theme.primaryRgb);
+    fitText(doc, s.name, 42, 7.4, 5.2);
+    doc.text(s.name, cx, 157.5, { align: "center" });
+    doc.setFont("Inter", "normal");
+    doc.setFontSize(6.2);
+    doc.setTextColor(104, 117, 110);
+    fitText(doc, s.role, 42, 6.2, 4.6);
+    doc.text(s.role, cx, 162, { align: "center" });
+  }
+
+  drawPdfCompactQrFooter(doc, certId, formattedDate, qrDataUrl, theme, centerX, 172);
+}
+
+async function renderCanvasTemplateEmeraldHeritage(params: {
+  ctx: CanvasRenderingContext2D;
+  attendeeName: string;
+  eventTitle: string;
+  formattedDate: string;
+  certId: string;
+  qrDataUrl: string;
+  preparedSignatures: string[];
+  crestLogoSrc: string;
+  fossLogoSrc: string;
+  theme: ResolvedCertTheme;
+}) {
+  const {
+    ctx,
+    attendeeName,
+    eventTitle,
+    formattedDate,
+    certId,
+    qrDataUrl,
+    preparedSignatures,
+    crestLogoSrc,
+    fossLogoSrc,
+    theme,
+  } = params;
+
+  const RX = PAGE_W / 1491;
+  const RY = PAGE_H / 1055;
+  const px = (v: number) => v * RX;
+  const py = (v: number) => v * RY;
+
+  ctx.fillStyle = theme.paperBgColor;
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+  const softOuter = rgbToHex(mixRgb(theme.primaryRgb, [237, 242, 238], 0.88));
+  const softInner = rgbToHex(mixRgb(theme.primaryRgb, [220, 231, 223], 0.78));
+
+  const grad = ctx.createLinearGradient(0, 0, px(300), py(300));
+  grad.addColorStop(0, theme.darkColor);
+  grad.addColorStop(1, theme.primaryColor);
+  drawCanvasPolygonPath(ctx, [[0, 0], [px(300), 0], [0, py(300)]], grad);
+  drawCanvasPolygonPath(ctx, [[px(1491), py(1055)], [px(1191), py(1055)], [px(1491), py(755)]], grad);
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,0.22)";
+  ctx.lineWidth = 0.2;
+  for (let gx = 0; gx < 210; gx += 24) {
+    for (let gy = 0; gy < 210 - gx; gy += 24) {
+      drawCanvasPolygonPath(
+        ctx,
+        [
+          [px(gx + 12), py(gy)],
+          [px(gx + 24), py(gy + 12)],
+          [px(gx + 12), py(gy + 24)],
+          [px(gx), py(gy + 12)],
+        ],
+        undefined,
+        "rgba(255,255,255,0.2)",
+        0.2
+      );
+      const bx = 1491 - gx - 24;
+      const by = 1055 - gy - 24;
+      drawCanvasPolygonPath(
+        ctx,
+        [
+          [px(bx + 12), py(by)],
+          [px(bx + 24), py(by + 12)],
+          [px(bx + 12), py(by + 24)],
+          [px(bx), py(by + 12)],
+        ],
+        undefined,
+        "rgba(255,255,255,0.2)",
+        0.2
+      );
+    }
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 1.8;
+  drawCanvasPolyline(ctx, [[0, py(300)], [px(300), 0]]);
+  drawCanvasPolyline(ctx, [[px(1191), py(1055)], [px(1491), py(755)]]);
+  ctx.lineWidth = 0.42;
+  drawCanvasPolyline(ctx, [[0, py(322)], [px(322), 0]]);
+  drawCanvasPolyline(ctx, [[px(1169), py(1055)], [px(1491), py(733)]]);
+
+  drawCanvasPolygonPath(ctx, [[px(1300), 0], [px(1491), 0], [px(1491), py(191)]], softOuter);
+  drawCanvasPolygonPath(ctx, [[px(1350), 0], [px(1491), 0], [px(1491), py(141)]], softInner);
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 0.42;
+  drawCanvasPolyline(ctx, [[px(1320), 0], [px(1491), py(171)]]);
+
+  drawCanvasPolygonPath(ctx, [[0, py(1055)], [0, py(864)], [px(191), py(1055)]], softOuter);
+  drawCanvasPolygonPath(ctx, [[0, py(1055)], [0, py(914)], [px(141), py(1055)]], softInner);
+  drawCanvasPolyline(ctx, [[0, py(884)], [px(171), py(1055)]]);
+
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 0.3;
+  ctx.strokeRect(px(26), py(26), PAGE_W - px(52), PAGE_H - py(52));
+
+  const centerX = PAGE_W / 2;
+  const crest = await loadImage(crestLogoSrc);
+  const foss = await loadImage(fossLogoSrc);
+  drawCanvasImage(ctx, crest, centerX - 33, 13.5, 25, 21);
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 0.35;
+  drawCanvasPolyline(ctx, [[centerX - 2, 15], [centerX - 2, 32.5]]);
+  drawCanvasImage(ctx, foss, centerX + 3, 14, 44, 20);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = theme.primaryColor;
+  ctx.font = "bold 4.0px Inter";
+  ctx.fillText("COLLEGE OF ENGINEERING PERUMON", centerX, 40.5);
+
+  ctx.fillStyle = "#65736C";
+  ctx.font = "2.6px Inter";
+  ctx.fillText("FREE AND OPEN SOURCE SOFTWARE CLUB", centerX, 46);
+
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 0.4;
+  drawCanvasPolyline(ctx, [[centerX - 52, 51], [centerX - 6, 51]]);
+  drawCanvasPolyline(ctx, [[centerX + 6, 51], [centerX + 52, 51]]);
+  drawCanvasPolygonPath(
+    ctx,
+    [[centerX, 49.1], [centerX + 4.5, 51], [centerX, 52.9], [centerX - 4.5, 51]],
+    theme.accentColor
+  );
+
+  const heading = splitCertificateHeading(theme.titleText);
+  ctx.fillStyle = theme.primaryColor;
+  canvasFitFont(ctx, heading.mainWord, 210, 11.2, 6, "Georgia, serif", "bold");
+  ctx.fillText(heading.mainWord, centerX, 66.5);
+
+  if (heading.subLine) {
+    ctx.fillStyle = theme.borderColor;
+    ctx.font = "italic 5.3px Georgia, serif";
+    ctx.fillText(heading.subLine, centerX, 74.8);
+  }
+
+  ctx.fillStyle = "#66736C";
+  ctx.font = "2.65px Inter";
+  ctx.fillText(theme.subtitleText, centerX, 84.5);
+
+  ctx.fillStyle = theme.primaryColor;
+  canvasFitFont(ctx, attendeeName, 195, 7.7, 4.5, "Georgia, serif", "italic bold");
+  ctx.fillText(attendeeName, centerX, 97);
+
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 0.5;
+  drawCanvasPolyline(ctx, [[centerX - 82, 101.2], [centerX + 82, 101.2]]);
+
+  ctx.fillStyle = "#35443E";
+  ctx.font = "3.8px Georgia, serif";
+  const body = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}, with appreciation for their enthusiasm and commitment.`;
+  const bodyLines = canvasWrap(ctx, body, 210);
+  bodyLines.forEach((line, i) => {
+    ctx.fillText(line, centerX, 112.5 + i * 5.2);
+  });
+
+  const sigCenters = [58, 119, 178, 239];
+  const sigY = 138.5;
+  const sigLineY = 152.5;
+  for (let i = 0; i < SIGNATURES.length; i++) {
+    const s = SIGNATURES[i];
+    const cx = sigCenters[i];
+    try {
+      const img = await loadImage(preparedSignatures[i] || s.src);
+      drawCanvasImage(ctx, img, cx - 17, sigY, 34, 12.5);
+    } catch {}
+    ctx.strokeStyle = theme.accentColor;
+    ctx.lineWidth = 0.32;
+    drawCanvasPolyline(ctx, [[cx - 21, sigLineY], [cx + 21, sigLineY]]);
+    ctx.textAlign = "center";
+    ctx.fillStyle = theme.primaryColor;
+    canvasFitFont(ctx, s.name, 42, 2.6, 1.85, "Inter", "bold");
+    ctx.fillText(s.name, cx, 157.5);
+    ctx.fillStyle = "#68756E";
+    canvasFitFont(ctx, s.role, 42, 2.15, 1.65, "Inter", "normal");
+    ctx.fillText(s.role, cx, 162);
+  }
+
+  await drawCanvasCompactQrFooter(ctx, certId, formattedDate, qrDataUrl, theme, centerX, 172);
+}
+
+// ============================================================================
 // PNG GENERATOR
 // ============================================================================
 
@@ -1767,36 +3131,60 @@ async function generateCertificatePng(params: {
   await document.fonts.load("900 12px Inter");
   await document.fonts.ready;
 
-  // Frame.
+  if (theme.templateId === "ribbon-modern") {
+    await renderCanvasTemplateRibbonModern({
+      ctx,
+      attendeeName,
+      eventTitle,
+      formattedDate,
+      certId,
+      qrDataUrl,
+      preparedSignatures,
+      crestLogoSrc,
+      fossLogoSrc,
+      theme,
+    });
+    return canvas.toDataURL("image/png");
+  }
+
+  if (theme.templateId === "classic-navy-gold") {
+    await renderCanvasTemplateClassicNavyGold({
+      ctx,
+      attendeeName,
+      eventTitle,
+      formattedDate,
+      certId,
+      qrDataUrl,
+      preparedSignatures,
+      crestLogoSrc,
+      fossLogoSrc,
+      theme,
+    });
+    return canvas.toDataURL("image/png");
+  }
+
+  if (theme.templateId === "emerald-heritage") {
+    await renderCanvasTemplateEmeraldHeritage({
+      ctx,
+      attendeeName,
+      eventTitle,
+      formattedDate,
+      certId,
+      qrDataUrl,
+      preparedSignatures,
+      crestLogoSrc,
+      fossLogoSrc,
+      theme,
+    });
+    return canvas.toDataURL("image/png");
+  }
+
+  // Default: Template 1 (Geometric Emerald Sidebar)
   drawCanvasFrame(ctx, theme);
-
-  // Header.
   await drawCanvasHeader(ctx, theme, crestLogoSrc, fossLogoSrc);
-
-  // Sidebar including QR.
-  await drawCanvasSidebar(
-    ctx,
-    formattedDate,
-    certId,
-    qrDataUrl,
-    theme
-  );
-
-  // Main content.
-  drawCanvasMainContent(
-    ctx,
-    attendeeName,
-    eventTitle,
-    formattedDate,
-    theme
-  );
-
-  // Signatures.
-  await drawCanvasSignatures(
-    ctx,
-    preparedSignatures,
-    theme
-  );
+  await drawCanvasSidebar(ctx, formattedDate, certId, qrDataUrl, theme);
+  drawCanvasMainContent(ctx, attendeeName, eventTitle, formattedDate, theme);
+  await drawCanvasSignatures(ctx, preparedSignatures, theme);
 
   return canvas.toDataURL("image/png");
 }
@@ -1892,34 +3280,53 @@ export async function generateAttendeeCertificate(
   // Register Inter fonts.
   await registerInterFonts(doc);
 
-  // Draw certificate.
-  drawPdfFrame(doc, theme);
-  await drawPdfHeader(doc, theme, crestLogoSrc, fossLogoSrc);
-
-  // Left sidebar with QR below Certificate ID.
-  drawPdfSidebar(
-    doc,
-    formattedDate,
-    certId,
-    qrDataUrl,
-    theme
-  );
-
-  // Main certificate content.
-  drawPdfMainContent(
-    doc,
-    attendeeName,
-    event.title,
-    formattedDate,
-    theme
-  );
-
-  // Four signatures.
-  await drawPdfSignatures(
-    doc,
-    preparedSignatures,
-    theme
-  );
+  // Draw certificate using selected template.
+  if (theme.templateId === "ribbon-modern") {
+    await renderPdfTemplateRibbonModern({
+      doc,
+      attendeeName,
+      eventTitle: event.title,
+      formattedDate,
+      certId,
+      qrDataUrl,
+      preparedSignatures,
+      crestLogoSrc,
+      fossLogoSrc,
+      theme,
+    });
+  } else if (theme.templateId === "classic-navy-gold") {
+    await renderPdfTemplateClassicNavyGold({
+      doc,
+      attendeeName,
+      eventTitle: event.title,
+      formattedDate,
+      certId,
+      qrDataUrl,
+      preparedSignatures,
+      crestLogoSrc,
+      fossLogoSrc,
+      theme,
+    });
+  } else if (theme.templateId === "emerald-heritage") {
+    await renderPdfTemplateEmeraldHeritage({
+      doc,
+      attendeeName,
+      eventTitle: event.title,
+      formattedDate,
+      certId,
+      qrDataUrl,
+      preparedSignatures,
+      crestLogoSrc,
+      fossLogoSrc,
+      theme,
+    });
+  } else {
+    drawPdfFrame(doc, theme);
+    await drawPdfHeader(doc, theme, crestLogoSrc, fossLogoSrc);
+    drawPdfSidebar(doc, formattedDate, certId, qrDataUrl, theme);
+    drawPdfMainContent(doc, attendeeName, event.title, formattedDate, theme);
+    await drawPdfSignatures(doc, preparedSignatures, theme);
+  }
 
   // ==========================================================================
   // OUTPUT

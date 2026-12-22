@@ -14,7 +14,7 @@ export const Hero: React.FC = () => {
       <div className="container relative mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           {/* Left Text Column */}
-          <div className="lg:col-span-7 space-y-6 text-left">
+          <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-center lg:text-left flex flex-col items-center lg:items-start">
             {/* Chapter Pill Badge */}
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-foss-lightBg border border-border text-xs font-medium text-foss-black shadow-xs">
               <span className="flex h-2 w-2 rounded-full bg-foss-green animate-pulse" />
@@ -24,22 +24,22 @@ export const Hero: React.FC = () => {
             </div>
 
             {/* Main Heading */}
-            <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-foss-black leading-[1.08]">
+            <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-foss-black leading-[1.08]">
               BUILD. <span className="text-foss-green">SHARE.</span>
               <br />
               CONTRIBUTE.
             </h1>
 
             {/* Supporting Text */}
-            <p className="text-lg sm:text-xl text-foss-gray font-normal leading-relaxed max-w-xl text-balance">
+            <p className="text-base sm:text-xl text-foss-gray font-normal leading-relaxed max-w-xl text-balance">
               A community of curious minds building together through open-source
               technology, collaboration and innovation at College of Engineering
               Perumon.
             </p>
 
             {/* Action Buttons */}
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <Button asChild size="lg" className="rounded-xl shadow-sm gap-2">
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center lg:justify-start gap-3 sm:gap-4 pt-2 w-full sm:w-auto">
+              <Button asChild size="lg" className="rounded-xl shadow-sm gap-2 w-full sm:w-auto justify-center">
                 <Link to="/about">
                   <span>Explore Our Community</span>
                   <ArrowRight className="w-4 h-4" />
@@ -50,7 +50,7 @@ export const Hero: React.FC = () => {
                 asChild
                 variant="outline"
                 size="lg"
-                className="rounded-xl border-border hover:border-foss-green hover:bg-foss-lightBg gap-2"
+                className="rounded-xl border-border hover:border-foss-green hover:bg-foss-lightBg gap-2 w-full sm:w-auto justify-center"
               >
                 <Link to="/join">
                   <HeartHandshake className="w-4 h-4 text-foss-green" />
@@ -62,7 +62,7 @@ export const Hero: React.FC = () => {
                 asChild
                 variant="outline"
                 size="lg"
-                className="rounded-xl border-emerald-300 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 gap-2 font-semibold"
+                className="rounded-xl border-emerald-300 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 gap-2 font-semibold w-full sm:w-auto justify-center"
               >
                 <Link to="/certificates">
                   <Award className="w-4 h-4 text-foss-green" />
@@ -72,7 +72,7 @@ export const Hero: React.FC = () => {
             </div>
 
             {/* Quick Metrics Bar */}
-            <div className="pt-6 border-t border-border/80 flex flex-wrap items-center gap-6 text-xs text-foss-gray">
+            <div className="pt-6 border-t border-border/80 flex flex-wrap items-center justify-center lg:justify-start gap-4 sm:gap-6 text-xs text-foss-gray w-full">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-foss-green" />
                 <span>100% Student-Led</span>

@@ -124,7 +124,7 @@ export const AnnouncementBanner: React.FC = () => {
     <div
       className={`w-full border-b ${style.border} ${style.bg} backdrop-blur-sm transition-all duration-300 relative z-30`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-2.5">
         <div className="flex items-center justify-between gap-3 text-xs sm:text-sm">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <span className="p-1 rounded-md bg-white/80 shadow-xs shrink-0">

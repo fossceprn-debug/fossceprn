@@ -66,6 +66,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const isSidebarOpen = rightMenuHovered || rightMenuPinned;
 
   useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("dark", isDark);
+      document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+    }
+  }, [isDark]);
+
+  useEffect(() => {
     let mounted = true;
     async function loadPendingCount() {
       try {
@@ -107,30 +114,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       href: "/admin/messages",
       icon: Inbox,
       badgeCount: pendingInboxCount,
-      subItems: [
-        { name: "Approval Queue", href: "/admin/messages" },
-        { name: "ExeCom Applications", href: "/admin/execom?tab=applied" },
-      ],
     },
-    {
-      name: "Activity Calendar",
-      href: "/admin/calendar",
-      icon: CalendarDays,
-      subItems: [
-        { name: "Calendar View", href: "/admin/calendar" },
-        { name: "Faculty Console", href: "/faculty/dashboard" },
-      ],
-    },
+    { name: "Activity Calendar", href: "/admin/calendar", icon: CalendarDays },
+    { name: "Faculty Console", href: "/faculty/dashboard", icon: GraduationCap },
     { name: "Members", href: "/admin/members", icon: Users },
-    {
-      name: "ExeCom",
-      href: "/admin/execom",
-      icon: UserCheck,
-      subItems: [
-        { name: "Committee List", href: "/admin/execom" },
-        { name: "New Member", href: "/admin/execom?action=new" },
-      ],
-    },
+    { name: "ExeCom", href: "/admin/execom", icon: UserCheck },
     {
       name: "Events",
       href: "/admin/events",
@@ -278,10 +266,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </div>
       )}
 
-      {/* MAIN CONTENT AREA (Reserves compact 64px right rail on desktop) */}
+      {/* MAIN CONTENT AREA (Moves smoothly along with right-side drawer open/collapse) */}
       <div
-        className={`flex-1 flex flex-col min-w-0 h-screen h-[100dvh] w-full max-w-full overflow-hidden transition-all duration-300 ${
-          rightMenuPinned ? "lg:pr-72" : "lg:pr-16"
+        className={`flex-1 flex flex-col min-w-0 h-screen h-[100dvh] w-full max-w-full overflow-hidden transition-[padding] duration-300 ease-out ${
+          isSidebarOpen ? "lg:pr-72" : "lg:pr-16"
         }`}
       >
         {/* Top Navbar (Static - Pinned to top) */}

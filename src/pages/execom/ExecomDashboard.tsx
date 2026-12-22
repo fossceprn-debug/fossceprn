@@ -175,6 +175,13 @@ export const ExecomDashboard: React.FC = () => {
 
   const isSidebarOpen = rightMenuHovered || rightMenuPinned;
 
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("dark", isDark);
+      document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+    }
+  }, [isDark]);
+
   // Active Tab: "events" | "scanner" | "participants" | "dutyleave" | "calendar" | "team" | "announcements"
   const urlTab = searchParams.get("tab") as ExecomDashboardTab | null;
   const validTabs: ExecomDashboardTab[] = [
@@ -1233,10 +1240,10 @@ export const ExecomDashboard: React.FC = () => {
 
   return (
     <div className="h-screen h-[100dvh] bg-[#f8fafc] text-slate-800 antialiased selection:bg-emerald-100 selection:text-emerald-900 flex flex-col lg:flex-row w-full max-w-full overflow-hidden">
-      {/* MAIN COLUMN (Reserves 64px right rail on desktop for hover drawer) */}
+      {/* MAIN COLUMN (Moves smoothly along with right-side drawer open/collapse) */}
       <div
-        className={`flex-1 flex flex-col min-w-0 h-full overflow-hidden transition-all duration-300 ${
-          rightMenuPinned ? "lg:pr-72" : "lg:pr-16"
+        className={`flex-1 flex flex-col min-w-0 h-full overflow-hidden transition-[padding] duration-300 ease-out ${
+          isSidebarOpen ? "lg:pr-72" : "lg:pr-16"
         }`}
       >
         {/* ---------------------------------------------------------------- */}
@@ -3957,45 +3964,16 @@ export const ExecomDashboard: React.FC = () => {
                   id: "scanner" as const,
                   label: "QR Scanner",
                   icon: QrCode,
-                  subItems: [
-                    {
-                      label: "Live Camera Check-In",
-                      onClick: () => setActiveTab("scanner"),
-                    },
-                  ],
                 },
                 {
                   id: "participants" as const,
                   label: "Participants",
                   icon: UserCheck,
-                  subItems: [
-                    {
-                      label: "Attendance Roster",
-                      onClick: () => setActiveTab("participants"),
-                    },
-                    {
-                      label: "Certificate Queue",
-                      onClick: () => {
-                        setCertRecipientTab("attendees");
-                        setActiveTab("certificates");
-                      },
-                    },
-                  ],
                 },
                 {
                   id: "dutyleave" as const,
                   label: "Duty Leave",
                   icon: FileText,
-                  subItems: [
-                    {
-                      label: "Form Generator",
-                      onClick: () => setActiveTab("dutyleave"),
-                    },
-                    {
-                      label: "Submit to Admin / Lead",
-                      onClick: () => setActiveTab("dutyleave"),
-                    },
-                  ],
                 },
                 {
                   id: "certificates" as const,
@@ -4052,29 +4030,17 @@ export const ExecomDashboard: React.FC = () => {
                   label: "Team",
                   icon: Users,
                   badge: execomMembers.length,
-                  subItems: [
-                    {
-                      label: "ExeCom Directory",
-                      onClick: () => setActiveTab("team"),
-                    },
-                  ],
                 },
                 {
                   id: "announcements" as const,
                   label: "Announcements",
                   icon: Megaphone,
-                  subItems: [
-                    {
-                      label: "Broadcasts Feed",
-                      onClick: () => setActiveTab("announcements"),
-                    },
-                  ],
                 },
               ]
             ).map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
-              const hasSub = item.subItems && item.subItems.length > 0;
+              const hasSub = Boolean(item.subItems && item.subItems.length > 0);
               const isExpanded = isSidebarOpen && (expandedMenuKey === item.id || active);
 
               return (
@@ -4138,7 +4104,7 @@ export const ExecomDashboard: React.FC = () => {
                     )}
                   </div>
 
-                  {isExpanded && hasSub && (
+                  {isExpanded && hasSub && item.subItems && (
                     <div className="ml-6 pl-2.5 border-l border-emerald-200/80 space-y-0.5 py-0.5">
                       {item.subItems.map((sub) => (
                         <button

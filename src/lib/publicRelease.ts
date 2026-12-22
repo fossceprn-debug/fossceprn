@@ -82,7 +82,78 @@ export interface CertificateSpecialRecipient {
   certificateId?: string;
 }
 
+export type CertificateTemplateId =
+  | "modern-sidebar"
+  | "ribbon-modern"
+  | "classic-navy-gold"
+  | "emerald-heritage";
+
+export const CERTIFICATE_TEMPLATE_OPTIONS: Array<{
+  id: CertificateTemplateId;
+  badge: string;
+  name: string;
+  description: string;
+  defaultColors: Pick<
+    CertificateThemeConfig,
+    "primaryColor" | "darkColor" | "accentColor" | "borderColor" | "paperBgColor"
+  >;
+}> = [
+  {
+    id: "modern-sidebar",
+    badge: "Template 1",
+    name: "Geometric Emerald Sidebar",
+    description: "Deep left credential panel with QR card, geometric corners & double borders.",
+    defaultColors: {
+      primaryColor: "#00683B",
+      darkColor: "#004D30",
+      accentColor: "#00994B",
+      borderColor: "#008A46",
+      paperBgColor: "#FAFBF4",
+    },
+  },
+  {
+    id: "ribbon-modern",
+    badge: "Template 2",
+    name: "Diagonal Ribbon Showcase",
+    description: "Dual-corner geometric vectors, dot patterns, ribbon banner & diamond name line.",
+    defaultColors: {
+      primaryColor: "#075E31",
+      darkColor: "#002B17",
+      accentColor: "#159B41",
+      borderColor: "#148C40",
+      paperBgColor: "#FAFBFA",
+    },
+  },
+  {
+    id: "classic-navy-gold",
+    badge: "Template 3",
+    name: "Classic Formal Double-Border",
+    description: "Symmetric framed corners with metallic diagonal bands, ornament & serif heading.",
+    defaultColors: {
+      primaryColor: "#172C49",
+      darkColor: "#101E35",
+      accentColor: "#B39452",
+      borderColor: "#967337",
+      paperBgColor: "#FFFEFA",
+    },
+  },
+  {
+    id: "emerald-heritage",
+    badge: "Template 4",
+    name: "Heritage Diamond Lattice",
+    description: "Angled pattern corners, gold diagonal stripe framing & classic typography.",
+    defaultColors: {
+      primaryColor: "#103E32",
+      darkColor: "#092C24",
+      accentColor: "#B79B65",
+      borderColor: "#A8874C",
+      paperBgColor: "#FFFFFF",
+    },
+  },
+];
+
 export interface CertificateThemeConfig {
+  templateId?: CertificateTemplateId;
   presetId?: string;
   certificateType?: CertificateTypeKey | "custom";
   primaryColor: string;
@@ -96,6 +167,7 @@ export interface CertificateThemeConfig {
 }
 
 export const DEFAULT_CERTIFICATE_THEME: CertificateThemeConfig = {
+  templateId: "modern-sidebar",
   presetId: "foss-emerald",
   certificateType: "participation",
   primaryColor: "#00683B",

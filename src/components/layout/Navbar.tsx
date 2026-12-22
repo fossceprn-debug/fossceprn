@@ -8,14 +8,11 @@ import {
   ShieldCheck,
   LogOut,
   LayoutDashboard,
-  Sun,
-  Moon,
 } from "lucide-react";
 import { BrandLogo } from "@/components/common/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/authContext";
-import { useTheme } from "@/lib/themeContext";
 
 // Clean navigation: Only Home, Events, ExeCom, Gallery
 const navLinks = [
@@ -29,7 +26,6 @@ export const Navbar: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, isAdmin, isViewer, isSuperAdmin, isEditor, isFaculty, role, logout } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
 
   const isPrivilegedUser = Boolean(user && (isAdmin || isViewer || isSuperAdmin || isEditor || isFaculty));
@@ -90,14 +86,14 @@ export const Navbar: React.FC = () => {
           : "bg-white border-b border-border/40"
       }`}
     >
-      <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-4 h-16 px-4 sm:px-6 lg:px-8">
+      <div className="container mx-auto grid grid-cols-[1fr_auto] lg:grid-cols-[auto_1fr_auto] items-center gap-3 h-16 px-4 sm:px-6 lg:px-8">
         {/* Brand Logo */}
-        <div className="shrink-0">
+        <div className="shrink-0 min-w-0">
           <BrandLogo />
         </div>
 
-        {/* Desktop Navigation Links */}
-        <nav className="hidden lg:flex items-center justify-center gap-2">
+        {/* Desktop Navigation Links (Always centered evenly before & after login) */}
+        <nav className="hidden lg:flex items-center justify-center gap-1 xl:gap-2">
           {navLinks.map((link) => {
             const active = isActive(link.href);
             return (
@@ -119,40 +115,28 @@ export const Navbar: React.FC = () => {
           })}
         </nav>
 
-        {/* Right Action Buttons */}
-        <div className="hidden lg:flex items-center gap-2.5 shrink-0">
-          {/* Light / Dark Theme Toggle */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={toggleTheme}
-            className="h-9 w-9 rounded-lg text-slate-600 hover:text-emerald-600 hover:bg-slate-100 shrink-0"
-            title={isDark ? "Switch to Light Theme" : "Switch to Dark Theme"}
-            aria-label="Toggle color theme"
-          >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-          </Button>
-
+        {/* Right Action Buttons (Aligned & never overflows after login) */}
+        <div className="hidden lg:flex items-center justify-end gap-2 shrink-0">
           {/* Dashboard button shown for Admins and ExeCom members */}
           {isPrivilegedUser && (
             <Button
               asChild
               size="sm"
-              className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5 shadow-sm shadow-emerald-600/20 whitespace-nowrap"
+              className="h-9 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5 shadow-sm shadow-emerald-600/20 whitespace-nowrap"
             >
               <Link to={getDashboardUrl()}>
                 <LayoutDashboard className="w-4 h-4 shrink-0" />
-                <span>{getDashboardLabel()}</span>
+                <span className="hidden xl:inline">{getDashboardLabel()}</span>
+                <span className="xl:hidden">{getRoleLabel()} Panel</span>
               </Link>
             </Button>
           )}
 
           {user ? (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Link
                 to={getDashboardUrl()}
-                className="flex items-center gap-2 h-9 px-3 rounded-lg bg-foss-lightBg border border-border hover:border-foss-green transition-colors text-xs font-semibold text-foss-black whitespace-nowrap"
+                className="flex items-center gap-1.5 h-9 px-2.5 rounded-lg bg-foss-lightBg border border-border hover:border-foss-green transition-colors text-xs font-semibold text-foss-black whitespace-nowrap"
                 title={isPrivilegedUser ? "Go to Dashboard" : "User Profile"}
               >
                 {isPrivilegedUser ? (
@@ -160,7 +144,9 @@ export const Navbar: React.FC = () => {
                 ) : (
                   <UserCircle2 className="w-4 h-4 text-foss-green shrink-0" />
                 )}
-                <span className="max-w-[130px] truncate">{user.email}</span>
+                <span className="hidden xl:inline max-w-[115px] truncate">
+                  {user.full_name || user.email}
+                </span>
                 <Badge
                   variant={isPrivilegedUser ? "default" : "secondary"}
                   className={`text-[10px] py-0 px-1.5 ${
@@ -195,48 +181,38 @@ export const Navbar: React.FC = () => {
             </Button>
           )}
 
-          <Button
-            asChild
-            variant="default"
-            size="sm"
-            className="h-9 px-3.5 flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Link to="/join">
-              <span>Join Community</span>
-              <ArrowRight className="w-4 h-4 shrink-0" />
-            </Link>
-          </Button>
+          {!isPrivilegedUser && (
+            <Button
+              asChild
+              variant="default"
+              size="sm"
+              className="h-9 px-3.5 flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Link to="/join">
+                <span>Join Community</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </Link>
+            </Button>
+          )}
         </div>
 
         {/* Mobile Header Right */}
-        <div className="flex items-center lg:hidden gap-2 shrink-0">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={toggleTheme}
-            className="rounded-full w-9 h-9 text-slate-600 hover:bg-slate-100"
-            title={isDark ? "Switch to Light Theme" : "Switch to Dark Theme"}
-            aria-label="Toggle color theme"
-          >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-          </Button>
-
+        <div className="flex items-center lg:hidden gap-1.5 shrink-0">
           {isPrivilegedUser ? (
             <Link
               to={getDashboardUrl()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 rounded-full shadow-sm hover:bg-emerald-700 transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-white bg-emerald-600 rounded-full shadow-sm hover:bg-emerald-700 transition-colors whitespace-nowrap"
             >
-              <LayoutDashboard className="w-3.5 h-3.5" />
+              <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
               <span>{getRoleLabel()}</span>
             </Link>
           ) : (
             <Link
               to="/join"
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 rounded-full shadow-sm hover:bg-emerald-700 transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 rounded-full shadow-sm hover:bg-emerald-700 transition-colors whitespace-nowrap"
             >
               <span>Join</span>
-              <ArrowRight className="w-3 h-3" />
+              <ArrowRight className="w-3 h-3 shrink-0" />
             </Link>
           )}
 
