@@ -126,6 +126,7 @@ interface ActivityCalendarProps {
   canManage?: boolean;
   onActivityChange?: () => void;
   initialCategoryFilter?: string;
+  initialViewMode?: "list" | "month" | "week";
 }
 
 export const ActivityCalendar: React.FC<ActivityCalendarProps> = ({
@@ -133,6 +134,7 @@ export const ActivityCalendar: React.FC<ActivityCalendarProps> = ({
   canManage = true,
   onActivityChange,
   initialCategoryFilter = "All",
+  initialViewMode = "list",
 }) => {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [approvedExecomMembers, setApprovedExecomMembers] = useState<
@@ -140,7 +142,11 @@ export const ActivityCalendar: React.FC<ActivityCalendarProps> = ({
   >(DEFAULT_APPROVED_EXECOM_MEMBERS);
 
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<"month" | "week" | "list">("month");
+  const [viewMode, setViewMode] = useState<"month" | "week" | "list">(initialViewMode);
+
+  useEffect(() => {
+    setViewMode(initialViewMode);
+  }, [initialViewMode]);
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
 
   // Filter states
@@ -598,13 +604,26 @@ export const ActivityCalendar: React.FC<ActivityCalendarProps> = ({
 
         {/* View Switcher & Action */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* View Mode Toggle */}
+          {/* View Mode Toggle (List default + Month + Week) */}
           <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-semibold">
             <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                viewMode === "list"
+                  ? "bg-white text-emerald-700 font-bold shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              List
+            </button>
+            <button
+              type="button"
               onClick={() => setViewMode("month")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
                 viewMode === "month"
-                  ? "bg-white text-slate-900 shadow-sm"
+                  ? "bg-white text-emerald-700 font-bold shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -612,26 +631,16 @@ export const ActivityCalendar: React.FC<ActivityCalendarProps> = ({
               Month
             </button>
             <button
+              type="button"
               onClick={() => setViewMode("week")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
                 viewMode === "week"
-                  ? "bg-white text-slate-900 shadow-sm"
+                  ? "bg-white text-emerald-700 font-bold shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <Columns className="w-3.5 h-3.5" />
               Week
-            </button>
-            <button
-              onClick={() => setViewMode("list")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
-                viewMode === "list"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-              List
             </button>
           </div>
 

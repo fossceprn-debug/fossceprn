@@ -8,11 +8,14 @@ import {
   ShieldCheck,
   LogOut,
   LayoutDashboard,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { BrandLogo } from "@/components/common/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/authContext";
+import { useTheme } from "@/lib/themeContext";
 
 // Clean navigation: Only Home, Events, ExeCom, Gallery
 const navLinks = [
@@ -26,6 +29,7 @@ export const Navbar: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, isAdmin, isViewer, isSuperAdmin, isEditor, isFaculty, role, logout } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
 
   const isPrivilegedUser = Boolean(user && (isAdmin || isViewer || isSuperAdmin || isEditor || isFaculty));
@@ -117,6 +121,19 @@ export const Navbar: React.FC = () => {
 
         {/* Right Action Buttons */}
         <div className="hidden lg:flex items-center gap-2.5 shrink-0">
+          {/* Light / Dark Theme Toggle */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={toggleTheme}
+            className="h-9 w-9 rounded-lg text-slate-600 hover:text-emerald-600 hover:bg-slate-100 shrink-0"
+            title={isDark ? "Switch to Light Theme" : "Switch to Dark Theme"}
+            aria-label="Toggle color theme"
+          >
+            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+          </Button>
+
           {/* Dashboard button shown for Admins and ExeCom members */}
           {isPrivilegedUser && (
             <Button
@@ -193,6 +210,18 @@ export const Navbar: React.FC = () => {
 
         {/* Mobile Header Right */}
         <div className="flex items-center lg:hidden gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={toggleTheme}
+            className="rounded-full w-9 h-9 text-slate-600 hover:bg-slate-100"
+            title={isDark ? "Switch to Light Theme" : "Switch to Dark Theme"}
+            aria-label="Toggle color theme"
+          >
+            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+          </Button>
+
           {isPrivilegedUser ? (
             <Link
               to={getDashboardUrl()}

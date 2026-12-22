@@ -13,8 +13,78 @@ export interface DutyLeavePublicSnapshot {
   pushedBy?: string;
 }
 
+export type CertificateTypeKey =
+  | "participation"
+  | "appreciation"
+  | "volunteering"
+  | "coordination"
+  | "achievement"
+  | "completion";
+
+export const CERTIFICATE_TYPE_PRESETS: Array<{
+  id: CertificateTypeKey;
+  label: string;
+  titleText: string;
+  subtitleText: string;
+  recognitionText: string;
+}> = [
+  {
+    id: "participation",
+    label: "Participation",
+    titleText: "CERTIFICATE OF PARTICIPATION",
+    subtitleText: "THIS CERTIFICATE IS PROUDLY PRESENTED TO",
+    recognitionText: "IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN",
+  },
+  {
+    id: "appreciation",
+    label: "Appreciation",
+    titleText: "CERTIFICATE OF APPRECIATION",
+    subtitleText: "THIS CERTIFICATE IS PROUDLY PRESENTED TO",
+    recognitionText: "IN APPRECIATION OF THEIR VALUABLE CONTRIBUTION TO",
+  },
+  {
+    id: "volunteering",
+    label: "Volunteering",
+    titleText: "CERTIFICATE OF VOLUNTEERING",
+    subtitleText: "THIS CERTIFICATE IS PROUDLY PRESENTED TO",
+    recognitionText: "IN RECOGNITION OF THEIR DEDICATED VOLUNTEER SERVICE FOR",
+  },
+  {
+    id: "coordination",
+    label: "Coordinator",
+    titleText: "CERTIFICATE OF COORDINATION",
+    subtitleText: "THIS CERTIFICATE IS PROUDLY PRESENTED TO",
+    recognitionText: "IN RECOGNITION OF THEIR LEADERSHIP & COORDINATION OF",
+  },
+  {
+    id: "achievement",
+    label: "Achievement",
+    titleText: "CERTIFICATE OF ACHIEVEMENT",
+    subtitleText: "THIS CERTIFICATE IS PROUDLY PRESENTED TO",
+    recognitionText: "IN RECOGNITION OF THEIR OUTSTANDING ACHIEVEMENT IN",
+  },
+  {
+    id: "completion",
+    label: "Completion",
+    titleText: "CERTIFICATE OF COMPLETION",
+    subtitleText: "THIS CERTIFICATE IS PROUDLY PRESENTED TO",
+    recognitionText: "FOR SUCCESSFULLY COMPLETING ALL SESSIONS OF",
+  },
+];
+
+export interface CertificateSpecialRecipient {
+  id: string;
+  fullName: string;
+  roleLabel: "Volunteer" | "Coordinator" | "Speaker" | "Organizer" | "Custom";
+  certificateType: CertificateTypeKey;
+  email?: string;
+  departmentClass?: string;
+  certificateId?: string;
+}
+
 export interface CertificateThemeConfig {
   presetId?: string;
+  certificateType?: CertificateTypeKey | "custom";
   primaryColor: string;
   darkColor: string;
   accentColor: string;
@@ -27,6 +97,7 @@ export interface CertificateThemeConfig {
 
 export const DEFAULT_CERTIFICATE_THEME: CertificateThemeConfig = {
   presetId: "foss-emerald",
+  certificateType: "participation",
   primaryColor: "#00683B",
   darkColor: "#004D30",
   accentColor: "#00994B",
@@ -122,6 +193,7 @@ export interface PublicReleaseConfig {
   certificatesSubmittedAt?: string | null;
   certificatesSubmittedBy?: string | null;
   certificateTheme?: CertificateThemeConfig | null;
+  specialCertificateRecipients?: CertificateSpecialRecipient[] | null;
 }
 
 const DEFAULT_PUBLIC_RELEASE: PublicReleaseConfig = {
@@ -137,6 +209,7 @@ const DEFAULT_PUBLIC_RELEASE: PublicReleaseConfig = {
   certificatesSubmittedAt: null,
   certificatesSubmittedBy: null,
   certificateTheme: null,
+  specialCertificateRecipients: [],
 };
 
 /**
@@ -174,6 +247,9 @@ export function extractPublicReleaseConfig(
       certificatesSubmittedAt: parsed.certificatesSubmittedAt || null,
       certificatesSubmittedBy: parsed.certificatesSubmittedBy || null,
       certificateTheme: parsed.certificateTheme || null,
+      specialCertificateRecipients: Array.isArray(parsed.specialCertificateRecipients)
+        ? parsed.specialCertificateRecipients
+        : [],
     };
   } catch {
     return { ...DEFAULT_PUBLIC_RELEASE };

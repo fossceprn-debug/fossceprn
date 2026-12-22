@@ -64,6 +64,39 @@
     --radius: 0.75rem;
   }
 
+  html.dark {
+    --background: 222 36% 7%;
+    --foreground: 210 40% 96%;
+
+    --card: 222 30% 10%;
+    --card-foreground: 210 40% 96%;
+
+    --popover: 222 30% 11%;
+    --popover-foreground: 210 40% 96%;
+
+    /* Preserve FOSS Primary Green #16A34A */
+    --primary: 142 76% 36%;
+    --primary-foreground: 0 0% 100%;
+    --primary-hover: 142 72% 29%;
+
+    --secondary: 222 25% 13%;
+    --secondary-foreground: 210 40% 96%;
+
+    --muted: 222 24% 14%;
+    --muted-foreground: 215 20% 65%;
+
+    --accent: 142 76% 36%;
+    --accent-foreground: 0 0% 100%;
+    --accent-light: 148 45% 16%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 222 22% 18%;
+    --input: 222 22% 20%;
+    --ring: 142 76% 42%;
+  }
+
   * {
     @apply border-border;
   }
@@ -76,6 +109,13 @@
     width: 100%;
     position: relative;
     -webkit-overflow-scrolling: touch;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  html.dark, html.dark body {
+    color-scheme: dark;
+    background-color: #0b111a;
+    color: #f1f5f9;
   }
 
   #root {
@@ -91,6 +131,81 @@
     background-color: #FFFFFF;
     color: #111827;
   }
+}
+
+/* Dark theme harmonization keeping emerald FOSS identity intact */
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90 {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-\[\#f8fafc\],
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/90,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-foss-lightBg,
+html.dark .bg-foss-lightBg\/80,
+html.dark .bg-foss-lightBg\/30 {
+  background-color: #0f172a !important;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/80,
+html.dark .bg-slate-100\/90 {
+  background-color: #1e293b !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-foss-black {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: #e2e8f0 !important;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-500,
+html.dark .text-foss-gray {
+  color: #94a3b8 !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-100,
+html.dark .border-border {
+  border-color: #1e293b !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #0f172a;
+  color: #f1f5f9;
+  border-color: #334155;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/40 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html.dark .text-emerald-950,
+html.dark .text-emerald-900,
+html.dark .text-emerald-800,
+html.dark .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .border-emerald-200,
+html.dark .border-emerald-300 {
+  border-color: rgba(16, 185, 129, 0.35) !important;
 }
 
 /* Custom utility classes */

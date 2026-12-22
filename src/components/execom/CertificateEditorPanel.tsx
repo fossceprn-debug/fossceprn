@@ -19,7 +19,11 @@ import {
   Search,
   Users,
   Sparkles,
+  UserPlus,
+  Trash2,
+  UserCheck,
 } from "lucide-react";
+import JSZip from "jszip";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,9 +36,12 @@ import {
 } from "@/lib/adminService";
 import {
   CERTIFICATE_THEME_PRESETS,
+  CERTIFICATE_TYPE_PRESETS,
   DEFAULT_CERTIFICATE_THEME,
   extractPublicReleaseConfig,
+  type CertificateSpecialRecipient,
   type CertificateThemeConfig,
+  type CertificateTypeKey,
 } from "@/lib/publicRelease";
 import {
   generateAttendeeCertificate,
@@ -48,6 +55,7 @@ interface CertificateEditorPanelProps {
   onSelectEventId: (eventId: string) => void;
   onEventUpdated?: (updatedEvent: EventItem) => void;
   releaseMode?: "execom" | "admin";
+  initialRecipientTab?: "attendees" | "team";
 }
 
 export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
@@ -56,6 +64,7 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
   onSelectEventId,
   onEventUpdated,
   releaseMode = "execom",
+  initialRecipientTab = "attendees",
 }) => {
   const { user, isAdmin } = useAuth();
   const canPublishToPublic = releaseMode === "admin" && isAdmin;
@@ -75,9 +84,22 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
   const [driveLinkInput, setDriveLinkInput] = useState("");
   const [updatingDriveLink, setUpdatingDriveLink] = useState(false);
 
+  const [recipientTab, setRecipientTab] = useState<"attendees" | "team">(initialRecipientTab);
   const [registrations, setRegistrations] = useState<EventRegistration[]>([]);
+  const [specialRecipients, setSpecialRecipients] = useState<CertificateSpecialRecipient[]>([]);
   const [loadingRegs, setLoadingRegs] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Form to add Volunteer / Coordinator / Appreciation / Custom recipient
+  const [newRecName, setNewRecName] = useState("");
+  const [newRecRole, setNewRecRole] = useState<CertificateSpecialRecipient["roleLabel"]>("Volunteer");
+  const [newRecType, setNewRecType] = useState<CertificateTypeKey>("volunteering");
+  const [newRecDept, setNewRecDept] = useState("");
+  const [newRecEmail, setNewRecEmail] = useState("");
+
+  useEffect(() => {
+    setRecipientTab(initialRecipientTab);
+  }, [initialRecipientTab]);
 
   const [previewAttendeeId, setPreviewAttendeeId] = useState<string>("__sample__");
   const [previewPngUrl, setPreviewPngUrl] = useState<string>("");
@@ -128,10 +150,16 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
         ...DEFAULT_CERTIFICATE_THEME,
         ...(rel.certificateTheme || {}),
       });
+      setSpecialRecipients(
+        Array.isArray(rel.specialCertificateRecipients)
+          ? rel.specialCertificateRecipients
+          : []
+      );
       setDriveLinkInput(selectedEvent.certificate_drive_link || "");
       loadAttendees(selectedEvent);
     } else {
       setTheme({ ...DEFAULT_CERTIFICATE_THEME });
+      setSpecialRecipients([]);
       setDriveLinkInput("");
       setRegistrations([]);
     }
@@ -148,13 +176,14 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
     try {
       const updated = await updateEventPublicRelease(selectedEvent, {
         certificateTheme: theme,
+        specialCertificateRecipients: specialRecipients,
       });
       onEventUpdated?.(updated);
       setDesignState("saved");
       if (showBanner) {
         setAlert({
           type: "success",
-          text: "Certificate colors & typography settings saved!",
+          text: "Certificate colors, certificate type, and volunteer/coordinator recipients saved!",
         });
       }
     } catch (err: any) {
@@ -170,7 +199,7 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
     }
   };
 
-  // Debounced auto-save when coordinator edits colors/text
+  // Debounced auto-save when coordinator edits colors/text/special recipients
   useEffect(() => {
     if (isHydratingRef.current || !selectedEvent) return;
     setDesignState("unsaved");
@@ -185,25 +214,77 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
         window.clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [theme]);
+  }, [theme, specialRecipients]);
 
-  const previewAttendee: EventRegistration = useMemo(() => {
-    const matched = registrations.find((r) => r.id === previewAttendeeId);
-    if (matched) return matched;
+  const buildSyntheticRegistrationForSpecial = (
+    rec: CertificateSpecialRecipient,
+    idx = 0
+  ): EventRegistration => ({
+    id: rec.id,
+    event_id: selectedEvent?.id || "evt",
+    full_name: rec.fullName,
+    email: rec.email || "",
+    phone: "",
+    class_semester: rec.departmentClass || rec.roleLabel,
+    ticket_code: rec.certificateId || `TEAM-${String(idx + 1).padStart(2, "0")}`,
+    certificate_id:
+      rec.certificateId ||
+      `CEPRN-${rec.roleLabel.slice(0, 4).toUpperCase()}-${rec.id
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .slice(-6)
+        .toUpperCase()}`,
+    checked_in: true,
+    created_at: new Date().toISOString(),
+  });
+
+  const buildThemeForSpecial = (
+    rec: CertificateSpecialRecipient
+  ): CertificateThemeConfig => {
+    const preset = CERTIFICATE_TYPE_PRESETS.find((p) => p.id === rec.certificateType);
+    if (!preset) return theme;
     return {
-      id: "preview-sample-001",
-      event_id: selectedEvent?.id || "sample-evt",
-      full_name: "ANANDHA KRISHNAN S",
-      email: "student@ceperumon.ac.in",
-      phone: "",
-      class_semester: "S5 CSE A",
-      ticket_code: "CEPRN-2026-01",
-      certificate_id: "CEPRN-CERT-SAMPLE01",
-      checked_in: true,
-      registration_status: "confirmed",
-      created_at: new Date().toISOString(),
+      ...theme,
+      certificateType: preset.id,
+      titleText: preset.titleText,
+      subtitleText: preset.subtitleText,
+      recognitionText: preset.recognitionText,
     };
-  }, [registrations, previewAttendeeId, selectedEvent?.id]);
+  };
+
+  const previewTarget = useMemo<{
+    attendee: EventRegistration;
+    themeForPreview: CertificateThemeConfig;
+  }>(() => {
+    const specialMatch = specialRecipients.find((r) => r.id === previewAttendeeId);
+    if (specialMatch) {
+      return {
+        attendee: buildSyntheticRegistrationForSpecial(specialMatch),
+        themeForPreview: buildThemeForSpecial(specialMatch),
+      };
+    }
+    const matched = registrations.find((r) => r.id === previewAttendeeId);
+    if (matched) {
+      return { attendee: matched, themeForPreview: theme };
+    }
+    return {
+      attendee: {
+        id: "preview-sample-001",
+        event_id: selectedEvent?.id || "sample-evt",
+        full_name: "ANANDHA KRISHNAN S",
+        email: "student@ceperumon.ac.in",
+        phone: "",
+        class_semester: "S5 CSE A",
+        ticket_code: "CEPRN-2026-01",
+        certificate_id: "CEPRN-CERT-SAMPLE01",
+        checked_in: true,
+        registration_status: "confirmed",
+        created_at: new Date().toISOString(),
+      },
+      themeForPreview: theme,
+    };
+  }, [registrations, specialRecipients, previewAttendeeId, selectedEvent?.id, theme]);
+
+  const previewAttendee = previewTarget.attendee;
 
   // Live certificate preview generator (debounced)
   useEffect(() => {
@@ -221,8 +302,8 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
         };
         const res = await generateAttendeeCertificate({
           event: previewEvent,
-          attendee: previewAttendee,
-          themeOverride: theme,
+          attendee: previewTarget.attendee,
+          themeOverride: previewTarget.themeForPreview,
         });
         if (!cancelled) {
           setPreviewPngUrl(res.pngDataUrl);
@@ -238,7 +319,7 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [selectedEvent?.id, selectedEvent?.title, selectedEvent?.start_date, previewAttendee, theme]);
+  }, [selectedEvent?.id, selectedEvent?.title, selectedEvent?.start_date, previewTarget]);
 
   const filteredAttendees = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -254,6 +335,168 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
       );
     });
   }, [registrations, searchQuery]);
+
+  const filteredSpecialRecipients = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return specialRecipients;
+    return specialRecipients.filter(
+      (r) =>
+        r.fullName.toLowerCase().includes(q) ||
+        r.roleLabel.toLowerCase().includes(q) ||
+        (r.departmentClass || "").toLowerCase().includes(q) ||
+        r.certificateType.toLowerCase().includes(q)
+    );
+  }, [specialRecipients, searchQuery]);
+
+  const handleImportEventTeam = () => {
+    if (!selectedEvent) return;
+    const candidates: Array<{
+      name?: string | null;
+      role: CertificateSpecialRecipient["roleLabel"];
+      certType: CertificateTypeKey;
+    }> = [
+      { name: selectedEvent.coordinator1_name, role: "Coordinator", certType: "coordination" },
+      { name: selectedEvent.coordinator2_name, role: "Coordinator", certType: "coordination" },
+      { name: selectedEvent.coordinator_name, role: "Coordinator", certType: "coordination" },
+      { name: selectedEvent.volunteer1_name, role: "Volunteer", certType: "volunteering" },
+      { name: selectedEvent.volunteer2_name, role: "Volunteer", certType: "volunteering" },
+    ];
+
+    const existingNames = new Set(
+      specialRecipients.map((r) => r.fullName.trim().toLowerCase())
+    );
+    const additions: CertificateSpecialRecipient[] = [];
+
+    for (const c of candidates) {
+      const clean = (c.name || "").trim();
+      if (!clean || existingNames.has(clean.toLowerCase())) continue;
+      existingNames.add(clean.toLowerCase());
+      additions.push({
+        id: `team_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        fullName: clean,
+        roleLabel: c.role,
+        certificateType: c.certType,
+        certificateId: `CEPRN-${c.role.slice(0, 4).toUpperCase()}-${Math.random()
+          .toString(36)
+          .slice(2, 7)
+          .toUpperCase()}`,
+      });
+    }
+
+    if (additions.length === 0) {
+      setAlert({
+        type: "error",
+        text: "No new coordinators or volunteers found on this event to import. You can add them manually below.",
+      });
+      return;
+    }
+
+    setSpecialRecipients((prev) => [...prev, ...additions]);
+    setRecipientTab("team");
+    setAlert({
+      type: "success",
+      text: `Imported ${additions.length} coordinator/volunteer record${additions.length === 1 ? "" : "s"} from event details.`,
+    });
+  };
+
+  const handleAddSpecialRecipient = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = newRecName.trim();
+    if (!cleanName) {
+      setAlert({ type: "error", text: "Please enter the recipient's full name." });
+      return;
+    }
+    const entry: CertificateSpecialRecipient = {
+      id: `special_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      fullName: cleanName,
+      roleLabel: newRecRole,
+      certificateType: newRecType,
+      departmentClass: newRecDept.trim() || undefined,
+      email: newRecEmail.trim() || undefined,
+      certificateId: `CEPRN-${newRecRole.slice(0, 4).toUpperCase()}-${Math.random()
+        .toString(36)
+        .slice(2, 7)
+        .toUpperCase()}`,
+    };
+    setSpecialRecipients((prev) => [...prev, entry]);
+    setPreviewAttendeeId(entry.id);
+    setNewRecName("");
+    setNewRecDept("");
+    setNewRecEmail("");
+    setAlert({
+      type: "success",
+      text: `Added ${cleanName} (${newRecRole}) to Certificate Studio.`,
+    });
+  };
+
+  const handleDownloadSpecialSingle = async (
+    rec: CertificateSpecialRecipient,
+    idx: number,
+    format: "pdf" | "png"
+  ) => {
+    if (!selectedEvent) return;
+    setDownloadingId(rec.id);
+    setDownloadingFormat(format);
+    setAlert(null);
+    try {
+      const reg = buildSyntheticRegistrationForSpecial(rec, idx);
+      const certTheme = buildThemeForSpecial(rec);
+      const cert = await generateAttendeeCertificate({
+        event: selectedEvent,
+        attendee: reg,
+        themeOverride: certTheme,
+      });
+      if (format === "pdf") {
+        triggerDownload(cert.pdfBlob, cert.filename);
+      } else {
+        triggerDownload(cert.pngDataUrl, cert.filename.replace(/\.pdf$/i, ".png"));
+      }
+    } catch (err: any) {
+      setAlert({ type: "error", text: err?.message || "Failed to generate certificate." });
+    } finally {
+      setDownloadingId(null);
+      setDownloadingFormat(null);
+    }
+  };
+
+  const handleDownloadTeamZip = async () => {
+    if (!selectedEvent || specialRecipients.length === 0) return;
+    setDownloadingZip(true);
+    setZipProgress(`0/${specialRecipients.length}`);
+    setAlert(null);
+    try {
+      const zip = new JSZip();
+      const folder = zip.folder(`${selectedEvent.slug || "event"}-team-certificates`) || zip;
+      for (let i = 0; i < specialRecipients.length; i++) {
+        const rec = specialRecipients[i];
+        setZipProgress(`${i + 1}/${specialRecipients.length}`);
+        const cert = await generateAttendeeCertificate({
+          event: selectedEvent,
+          attendee: buildSyntheticRegistrationForSpecial(rec, i),
+          themeOverride: buildThemeForSpecial(rec),
+        });
+        folder.file(cert.filename, cert.pdfBlob);
+      }
+      const zipBlob = await zip.generateAsync({
+        type: "blob",
+        compression: "DEFLATE",
+        compressionOptions: { level: 6 },
+      });
+      triggerDownload(
+        zipBlob,
+        `${selectedEvent.slug || "event"}-volunteers-coordinators-certificates-${specialRecipients.length}.zip`
+      );
+      setAlert({
+        type: "success",
+        text: `Downloaded ZIP with ${specialRecipients.length} volunteer/coordinator certificates.`,
+      });
+    } catch (err: any) {
+      setAlert({ type: "error", text: err?.message || "Failed to generate Team ZIP." });
+    } finally {
+      setDownloadingZip(false);
+      setZipProgress("");
+    }
+  };
 
   const triggerDownload = (urlOrBlob: string | Blob, filename: string) => {
     const url = typeof urlOrBlob === "string" ? urlOrBlob : URL.createObjectURL(urlOrBlob);
@@ -378,6 +621,7 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
     try {
       const updated = await updateEventPublicRelease(selectedEvent, {
         certificateTheme: theme,
+        specialCertificateRecipients: specialRecipients,
         certificatesSubmittedToAdmin: true,
         certificatesSubmittedAt: new Date().toISOString(),
         certificatesSubmittedBy: actorName,
@@ -402,6 +646,7 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
     try {
       const updated = await updateEventPublicRelease(selectedEvent, {
         certificateTheme: theme,
+        specialCertificateRecipients: specialRecipients,
         certificatesPublished: publish,
         certificatesSubmittedToAdmin: false,
         certificatesPushedAt: publish ? new Date().toISOString() : releaseConfig.certificatesPushedAt,
@@ -422,10 +667,26 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
     }
   };
 
+  const applyCertificateTypePreset = (presetId: CertificateTypeKey) => {
+    const preset = CERTIFICATE_TYPE_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setTheme((prev) => ({
+      ...prev,
+      certificateType: preset.id,
+      titleText: preset.titleText,
+      subtitleText: preset.subtitleText,
+      recognitionText: preset.recognitionText,
+    }));
+  };
+
   const updateThemeField = (field: keyof CertificateThemeConfig, value: string) => {
     setTheme((prev) => ({
       ...prev,
-      presetId: field === "presetId" ? value : "custom",
+      presetId: field === "presetId" ? value : field === "titleText" || field === "subtitleText" || field === "recognitionText" ? prev.presetId : "custom",
+      certificateType:
+        field === "titleText" || field === "recognitionText"
+          ? "custom"
+          : prev.certificateType,
       [field]: value,
     }));
   };
@@ -608,7 +869,36 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
               </div>
             </div>
 
-            {/* Editable Heading Text */}
+            {/* Certificate Type / Purpose Presets (Participation, Appreciation, Volunteering, Coordinator, etc.) */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Award className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Certificate Type (Participation / Appreciation / Volunteer / Coordinator)</span>
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {CERTIFICATE_TYPE_PRESETS.map((preset) => {
+                  const active =
+                    theme.certificateType === preset.id ||
+                    theme.titleText?.trim().toUpperCase() === preset.titleText;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyCertificateTypePreset(preset.id)}
+                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-all ${
+                        active
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                          : "bg-white text-slate-700 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Editable Heading & Recognition Text */}
             <div className="space-y-2.5">
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-slate-700">Certificate Title</label>
@@ -625,6 +915,15 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
                   value={theme.subtitleText || ""}
                   onChange={(e) => updateThemeField("subtitleText", e.target.value)}
                   placeholder="THIS CERTIFICATE IS PROUDLY PRESENTED TO"
+                  className="h-9 text-xs rounded-xl border-slate-200"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-700">Recognition Line</label>
+                <Input
+                  value={theme.recognitionText || ""}
+                  onChange={(e) => updateThemeField("recognitionText", e.target.value)}
+                  placeholder="IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN"
                   className="h-9 text-xs rounded-xl border-slate-200"
                 />
               </div>
@@ -681,15 +980,21 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {registrations.length > 0 && (
+                {(registrations.length > 0 || specialRecipients.length > 0) && (
                   <select
                     value={previewAttendeeId}
                     onChange={(e) => setPreviewAttendeeId(e.target.value)}
-                    className="h-8 px-2.5 rounded-lg border border-slate-200 text-[11px] font-semibold bg-white text-slate-700 max-w-[190px] truncate"
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 text-[11px] font-semibold bg-white text-slate-700 max-w-[210px] truncate"
                   >
+                    <option value="__sample__">Sample Preview</option>
                     {registrations.map((r) => (
                       <option key={r.id} value={r.id}>
-                        Preview: {r.full_name}
+                        Attendee: {r.full_name}
+                      </option>
+                    ))}
+                    {specialRecipients.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.roleLabel}: {r.fullName}
                       </option>
                     ))}
                   </select>
@@ -711,24 +1016,45 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
                   <span>Sample PDF</span>
                 </Button>
 
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={registrations.length === 0 || downloadingZip}
-                  onClick={handleDownloadAllZip}
-                  className="h-8 px-3 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-                >
-                  {downloadingZip ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <FolderArchive className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {downloadingZip
-                      ? `ZIP ${zipProgress}`
-                      : `Download All ZIP (${registrations.length})`}
-                  </span>
-                </Button>
+                {recipientTab === "team" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={specialRecipients.length === 0 || downloadingZip}
+                    onClick={handleDownloadTeamZip}
+                    className="h-8 px-3 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    {downloadingZip ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FolderArchive className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {downloadingZip
+                        ? `ZIP ${zipProgress}`
+                        : `Team ZIP (${specialRecipients.length})`}
+                    </span>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={registrations.length === 0 || downloadingZip}
+                    onClick={handleDownloadAllZip}
+                    className="h-8 px-3 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    {downloadingZip ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FolderArchive className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {downloadingZip
+                        ? `ZIP ${zipProgress}`
+                        : `Download All ZIP (${registrations.length})`}
+                    </span>
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -831,28 +1157,264 @@ export const CertificateEditorPanel: React.FC<CertificateEditorPanelProps> = ({
         )}
       </Card>
 
-      {/* Attended Participants Individual Certificate Downloads */}
+      {/* Recipients: Switch between Checked-In Participants & Volunteers/Coordinators/Appreciation */}
       <Card className="p-5 border border-slate-200 bg-white rounded-2xl shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-emerald-600" />
-            <h3 className="text-sm font-bold text-slate-900">
-              Checked-In Participants ({registrations.length})
-            </h3>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRecipientTab("attendees")}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                recipientTab === "attendees"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Checked-In Participants ({registrations.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRecipientTab("team")}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                recipientTab === "team"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }`}
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>Volunteers, Coordinators &amp; Appreciation ({specialRecipients.length})</span>
+            </button>
           </div>
 
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full md:w-72">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search name, roll no, ticket..."
+              placeholder={
+                recipientTab === "team"
+                  ? "Search volunteer, coordinator, role..."
+                  : "Search name, roll no, ticket..."
+              }
               className="pl-8 h-9 text-xs rounded-xl border-slate-200"
             />
           </div>
         </div>
 
-        {loadingRegs ? (
+        {recipientTab === "team" ? (
+          <div className="space-y-4">
+            {/* Add Volunteer / Coordinator / Custom Appreciation Form */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <UserPlus className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Issue Certificate for Volunteer, Coordinator, Speaker, or Appreciation</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Each person can use their own certificate type (Appreciation, Volunteering, Coordination, Achievement, Participation).
+                  </p>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!selectedEvent}
+                  onClick={handleImportEventTeam}
+                  className="h-8 px-3 text-xs font-bold gap-1.5 border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Import Event Coordinators &amp; Volunteers</span>
+                </Button>
+              </div>
+
+              <form onSubmit={handleAddSpecialRecipient} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                <div className="sm:col-span-3 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-700">Full Name *</label>
+                  <Input
+                    required
+                    value={newRecName}
+                    onChange={(e) => setNewRecName(e.target.value)}
+                    placeholder="e.g. Anandha Krishnan"
+                    className="h-9 text-xs bg-white rounded-xl border-slate-200"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-700">Role</label>
+                  <select
+                    value={newRecRole}
+                    onChange={(e) => {
+                      const role = e.target.value as CertificateSpecialRecipient["roleLabel"];
+                      setNewRecRole(role);
+                      if (role === "Volunteer") setNewRecType("volunteering");
+                      else if (role === "Coordinator" || role === "Organizer") setNewRecType("coordination");
+                      else if (role === "Speaker") setNewRecType("appreciation");
+                    }}
+                    className="w-full h-9 px-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-800"
+                  >
+                    <option value="Volunteer">Volunteer</option>
+                    <option value="Coordinator">Coordinator</option>
+                    <option value="Organizer">Organizer</option>
+                    <option value="Speaker">Speaker / Guest</option>
+                    <option value="Custom">Custom / Recipient</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-700">Certificate Type</label>
+                  <select
+                    value={newRecType}
+                    onChange={(e) => setNewRecType(e.target.value as CertificateTypeKey)}
+                    className="w-full h-9 px-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-800"
+                  >
+                    {CERTIFICATE_TYPE_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-3 space-y-1">
+                  <label className="text-[11px] font-bold text-slate-700">Class / Note (Optional)</label>
+                  <Input
+                    value={newRecDept}
+                    onChange={(e) => setNewRecDept(e.target.value)}
+                    placeholder="e.g. S5 CSE A / Lead"
+                    className="h-9 text-xs bg-white rounded-xl border-slate-200"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <Button
+                    type="submit"
+                    disabled={!selectedEvent}
+                    className="w-full h-9 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl gap-1"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </Button>
+                </div>
+              </form>
+            </div>
+
+            {filteredSpecialRecipients.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                No volunteer or coordinator recipients added yet. Click &ldquo;Import Event Coordinators &amp; Volunteers&rdquo; or add one above.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
+                    <tr>
+                      <th className="py-2.5 px-3">Recipient</th>
+                      <th className="py-2.5 px-3">Role</th>
+                      <th className="py-2.5 px-3">Certificate Type</th>
+                      <th className="py-2.5 px-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredSpecialRecipients.map((rec, idx) => {
+                      const busyPdf = downloadingId === rec.id && downloadingFormat === "pdf";
+                      const busyPng = downloadingId === rec.id && downloadingFormat === "png";
+                      return (
+                        <tr key={rec.id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-3">
+                            <div className="font-bold text-slate-900">{rec.fullName}</div>
+                            {rec.departmentClass && (
+                              <div className="text-[11px] text-slate-400">{rec.departmentClass}</div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <Badge variant="outline" className="text-[10px] font-bold">
+                              {rec.roleLabel}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <select
+                              value={rec.certificateType}
+                              onChange={(e) => {
+                                const nextType = e.target.value as CertificateTypeKey;
+                                setSpecialRecipients((prev) =>
+                                  prev.map((item) =>
+                                    item.id === rec.id ? { ...item, certificateType: nextType } : item
+                                  )
+                                );
+                              }}
+                              className="h-7 px-2 rounded-lg border border-slate-200 text-[11px] font-semibold bg-white text-slate-800"
+                            >
+                              {CERTIFICATE_TYPE_PRESETS.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.label}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setPreviewAttendeeId(rec.id)}
+                                className="h-7 px-2 text-[11px] font-semibold text-slate-600"
+                              >
+                                Preview
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={busyPng}
+                                onClick={() => handleDownloadSpecialSingle(rec, idx, "png")}
+                                className="h-7 px-2 text-[11px] font-semibold gap-1 border-slate-200"
+                              >
+                                {busyPng ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <ImageIcon className="w-3 h-3" />
+                                )}
+                                <span>PNG</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={busyPdf}
+                                onClick={() => handleDownloadSpecialSingle(rec, idx, "pdf")}
+                                className="h-7 px-2.5 text-[11px] font-bold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                              >
+                                {busyPdf ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Download className="w-3 h-3" />
+                                )}
+                                <span>PDF</span>
+                              </Button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSpecialRecipients((prev) => prev.filter((item) => item.id !== rec.id))
+                                }
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                title="Remove"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : loadingRegs ? (
           <div className="py-10 text-center text-xs text-slate-400">
             <Loader2 className="w-5 h-5 animate-spin mx-auto mb-1.5 text-emerald-600" />
             <span>Loading checked-in attendees...</span>
