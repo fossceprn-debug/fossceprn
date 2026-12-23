@@ -246,7 +246,7 @@ export const Navbar: React.FC = () => {
 
         {/* Floating Dock Menu Container */}
         {mobileMenuOpen && (
-          <div className="fixed bottom-24 right-5 z-50 w-64 max-h-[75vh] overflow-y-auto bg-white/95 backdrop-blur-md rounded-3xl border border-slate-200/90 shadow-2xl p-3.5 space-y-2 animate-scale-in">
+          <div className="fixed bottom-24 right-5 z-50 w-64 max-h-[75vh] overflow-y-auto scrollbar-none bg-white/95 backdrop-blur-md rounded-3xl border border-slate-200/90 shadow-2xl p-3.5 space-y-2 animate-scale-in">
             <div className="px-2.5 py-1 flex items-center justify-between border-b border-slate-100 pb-2">
               <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400">
                 FOSS CEPRN MENU

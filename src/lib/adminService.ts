@@ -638,6 +638,68 @@ export async function updateExecomMember(
   return { ...data, role: determinedRole, login_password: newPassword || data?.login_password };
 }
 
+export async function uploadOwnExecomProfilePhoto(file: File): Promise<string> {
+  if (!isSupabaseConfigured) {
+    throw new Error("Profile photo upload requires a database connection.");
+  }
+  if (file.type !== "image/jpeg" || file.size > 100 * 1024) {
+    throw new Error("Profile photos must be compressed JPEG images under 100 KB.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) {
+    throw new Error("Sign in again before uploading a profile photo.");
+  }
+
+  const filePath = `${userData.user.id}/profile.jpg`;
+  const { error: uploadError } = await supabase.storage
+    .from("avatars")
+    .upload(filePath, file, {
+      cacheControl: "0",
+      contentType: "image/jpeg",
+      upsert: true,
+    });
+  if (uploadError) throw uploadError;
+
+  const { data } = supabase.storage.from("avatars").getPublicUrl(filePath);
+  if (!data.publicUrl) {
+    throw new Error("Could not retrieve the uploaded profile photo.");
+  }
+  return `${data.publicUrl}?v=${Date.now()}`;
+}
+
+export async function updateOwnExecomProfile(profile: {
+  full_name: string;
+  department: string;
+  semester: string;
+  phone_number: string;
+  github_url: string;
+  linkedin_url: string;
+  photo_url: string | null;
+}): Promise<ExecomMember> {
+  if (!isSupabaseConfigured) {
+    throw new Error("Profile updates require a database connection.");
+  }
+
+  const { data, error } = await supabase.rpc("update_my_execom_profile", {
+    p_full_name: profile.full_name.trim(),
+    p_department: profile.department.trim(),
+    p_semester: profile.semester.trim() || null,
+    p_phone_number: profile.phone_number.trim() || null,
+    p_github_url: profile.github_url.trim() || null,
+    p_linkedin_url: profile.linkedin_url.trim() || null,
+    p_photo_url: profile.photo_url,
+  });
+  if (error) throw error;
+
+  const member = (Array.isArray(data) ? data[0] : data) as ExecomMember | null;
+  if (!member) {
+    throw new Error("Your ExeCom profile could not be found.");
+  }
+  return member;
+}
+
 export async function deleteExecomMember(id: string): Promise<void> {
   const { error } = await supabase.from("execom_members").delete().eq("id", id);
   if (error) throw error;

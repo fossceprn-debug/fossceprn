@@ -69,6 +69,8 @@ import {
   createEventAdmin,
   updateEventAdmin,
   uploadStorageFile,
+  uploadOwnExecomProfilePhoto,
+  updateOwnExecomProfile,
   getAllExecomAdmin,
   getAllAnnouncementsAdmin,
   getEventRegistrations,
@@ -87,6 +89,7 @@ import {
 } from "@/lib/activityService";
 import { ActivityCalendar, getCategoryBadgeClasses } from "@/components/calendar/ActivityCalendar";
 import { formatDate } from "@/lib/utils";
+import { compressProfileImage } from "@/lib/imageCompression";
 import { EventRegistrationQuestionsBuilder } from "@/components/events/EventRegistrationQuestionsBuilder";
 import { EventAttendeesModal } from "@/components/events/EventAttendeesModal";
 import { resendRegistrationTicket } from "@/lib/emailService";
@@ -230,6 +233,34 @@ export const ExecomDashboard: React.FC = () => {
   const [membersLoading, setMembersLoading] = useState(true);
   const [memberSearch, setMemberSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("all");
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileCompressing, setProfileCompressing] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
+  const [profilePhotoPreview, setProfilePhotoPreview] = useState("");
+  const profilePhotoInputRef = useRef<HTMLInputElement>(null);
+  const [profileForm, setProfileForm] = useState({
+    full_name: "",
+    department: "",
+    semester: "",
+    phone_number: "",
+    github_url: "",
+    linkedin_url: "",
+  });
+  const myExecomMember = execomMembers.find(
+    (member) =>
+      (user?.id && (member.user_id === user.id || member.id === user.id)) ||
+      (user?.email &&
+        member.email?.toLowerCase() === user.email.toLowerCase()) ||
+      (user?.full_name &&
+        member.full_name.toLowerCase() === user.full_name.toLowerCase())
+  ) || null;
+
+  useEffect(() => {
+    if (!profilePhotoPreview.startsWith("blob:")) return;
+    return () => URL.revokeObjectURL(profilePhotoPreview);
+  }, [profilePhotoPreview]);
 
   // Announcements State
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
@@ -998,6 +1029,82 @@ export const ExecomDashboard: React.FC = () => {
     loadData();
   }, []);
 
+  const openOwnProfile = () => {
+    if (!myExecomMember) {
+      setProfileError("Your ExeCom profile is not linked to this account.");
+      return;
+    }
+
+    setProfileError("");
+    setProfilePhoto(null);
+    setProfilePhotoPreview(myExecomMember.photo_url || "");
+    setProfileForm({
+      full_name: myExecomMember.full_name || "",
+      department: myExecomMember.department || "",
+      semester: myExecomMember.semester || "",
+      phone_number: myExecomMember.phone_number || "",
+      github_url: myExecomMember.github_url || "",
+      linkedin_url: myExecomMember.linkedin_url || "",
+    });
+    setProfileDialogOpen(true);
+  };
+
+  const handleProfilePhotoChange = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setProfileError("");
+    setProfileCompressing(true);
+    try {
+      const compressed = await compressProfileImage(file);
+      setProfilePhoto(compressed);
+      setProfilePhotoPreview(URL.createObjectURL(compressed));
+    } catch (err) {
+      setProfileError(
+        err instanceof Error ? err.message : "Could not compress this image."
+      );
+    } finally {
+      setProfileCompressing(false);
+    }
+  };
+
+  const handleSaveOwnProfile = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!myExecomMember) {
+      setProfileError("Your ExeCom profile is not linked to this account.");
+      return;
+    }
+
+    setProfileSaving(true);
+    setProfileError("");
+    try {
+      const photoUrl = profilePhoto
+        ? await uploadOwnExecomProfilePhoto(profilePhoto)
+        : myExecomMember.photo_url;
+      const updatedMember = await updateOwnExecomProfile({
+        ...profileForm,
+        photo_url: photoUrl,
+      });
+      setExecomMembers((members) =>
+        members.map((member) =>
+          member.id === updatedMember.id ? updatedMember : member
+        )
+      );
+      setProfilePhoto(null);
+      setProfilePhotoPreview(updatedMember.photo_url || "");
+      setProfileDialogOpen(false);
+    } catch (err) {
+      setProfileError(
+        err instanceof Error ? err.message : "Could not save your profile."
+      );
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
   const handleOpenCreateEvent = () => {
     setEditingEvent(null);
     const myMember = execomMembers.find(
@@ -1425,7 +1532,7 @@ export const ExecomDashboard: React.FC = () => {
         {/* ---------------------------------------------------------------- */}
         {/* MAIN CONTENT AREA (Scrolls smoothly while top header stays static) */}
         {/* ---------------------------------------------------------------- */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden w-full">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden w-full scrollbar-none">
         <main className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 space-y-6 overflow-x-hidden">
         {/* Welcome Callout Banner (Shown ONLY on Events & Workshops Tab) */}
         {activeTab === "events" && (
@@ -3858,6 +3965,15 @@ export const ExecomDashboard: React.FC = () => {
               </button>
 
               <div className="pt-2 border-t border-slate-100 flex items-center justify-between px-2">
+                <button
+                  type="button"
+                  onClick={openOwnProfile}
+                  disabled={!myExecomMember}
+                  className="text-[11px] text-slate-600 hover:text-emerald-700 font-semibold flex items-center gap-1 disabled:opacity-50"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  <span>My Profile</span>
+                </button>
                 <Link
                   to="/"
                   target="_blank"
@@ -3935,7 +4051,7 @@ export const ExecomDashboard: React.FC = () => {
           </div>
 
           {/* Menu Items & Sub-Menus */}
-          <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5">
+          <div className="flex-1 overflow-y-auto scrollbar-none px-2.5 py-3 space-y-1.5">
             {(
               [
                 {
@@ -4148,6 +4264,22 @@ export const ExecomDashboard: React.FC = () => {
               )}
             </button>
 
+            <button
+              type="button"
+              onClick={openOwnProfile}
+              disabled={!myExecomMember}
+              className={`w-full flex items-center rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors ${
+                isSidebarOpen ? "justify-between px-3 py-2" : "justify-center py-2"
+              }`}
+              title={myExecomMember ? "Edit My Profile" : "No ExeCom profile is linked to this account"}
+            >
+              <span className="flex items-center gap-2.5">
+                <Edit2 className="w-4 h-4 text-slate-500 shrink-0" />
+                {isSidebarOpen && <span>My Profile</span>}
+              </span>
+              {isSidebarOpen && <span className="text-[10px] text-slate-400">Edit</span>}
+            </button>
+
             <div className={`flex items-center ${isSidebarOpen ? "justify-between px-1" : "justify-center"}`}>
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
@@ -4181,6 +4313,167 @@ export const ExecomDashboard: React.FC = () => {
           </div>
         </div>
       </aside>
+
+      <Dialog
+        open={profileDialogOpen}
+        onOpenChange={(open) => {
+          setProfileDialogOpen(open);
+          if (!open) setProfileError("");
+        }}
+      >
+        <DialogContent className="max-w-lg p-6 bg-white rounded-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              My ExeCom Profile
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Update your profile details and photo. Photos are compressed to 100 KB before upload.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveOwnProfile} className="space-y-4">
+            <div className="flex items-center gap-4 rounded-xl border border-slate-200 p-3">
+              <Avatar className="w-16 h-16 rounded-full border border-slate-200 bg-slate-50">
+                {profilePhotoPreview && (
+                  <AvatarImage
+                    src={profilePhotoPreview}
+                    alt={profileForm.full_name}
+                    className="object-cover"
+                  />
+                )}
+                <AvatarFallback className="font-bold text-lg bg-emerald-100 text-emerald-800">
+                  {profileForm.full_name.charAt(0).toUpperCase() || "E"}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-slate-800">Profile photo</p>
+                <p className="text-xs text-slate-500">
+                  {profileCompressing
+                    ? "Compressing image..."
+                    : profilePhoto
+                    ? `${(profilePhoto.size / 1024).toFixed(1)} KB compressed`
+                    : "JPEG, PNG, or WebP. Saved as one JPEG under 100 KB."}
+                </p>
+                <input
+                  ref={profilePhotoInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleProfilePhotoChange}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={profileCompressing || profileSaving}
+                  onClick={() => profilePhotoInputRef.current?.click()}
+                  className="mt-2 h-8 gap-1.5 text-xs"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Choose photo
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="space-y-1 text-xs font-semibold text-slate-700">
+                Full name
+                <Input
+                  required
+                  value={profileForm.full_name}
+                  onChange={(event) =>
+                    setProfileForm((form) => ({ ...form, full_name: event.target.value }))
+                  }
+                  className="h-9 text-xs"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700">
+                Department
+                <Input
+                  required
+                  value={profileForm.department}
+                  onChange={(event) =>
+                    setProfileForm((form) => ({ ...form, department: event.target.value }))
+                  }
+                  className="h-9 text-xs"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700">
+                Semester
+                <Input
+                  value={profileForm.semester}
+                  onChange={(event) =>
+                    setProfileForm((form) => ({ ...form, semester: event.target.value }))
+                  }
+                  className="h-9 text-xs"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700">
+                Phone number
+                <Input
+                  type="tel"
+                  value={profileForm.phone_number}
+                  onChange={(event) =>
+                    setProfileForm((form) => ({ ...form, phone_number: event.target.value }))
+                  }
+                  className="h-9 text-xs"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700">
+                GitHub profile
+                <Input
+                  type="url"
+                  value={profileForm.github_url}
+                  onChange={(event) =>
+                    setProfileForm((form) => ({ ...form, github_url: event.target.value }))
+                  }
+                  placeholder="https://github.com/username"
+                  className="h-9 text-xs"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-700">
+                LinkedIn profile
+                <Input
+                  type="url"
+                  value={profileForm.linkedin_url}
+                  onChange={(event) =>
+                    setProfileForm((form) => ({ ...form, linkedin_url: event.target.value }))
+                  }
+                  placeholder="https://linkedin.com/in/username"
+                  className="h-9 text-xs"
+                />
+              </label>
+            </div>
+
+            {profileError && (
+              <p className="text-xs text-rose-700" role="alert">
+                {profileError}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setProfileDialogOpen(false)}
+                disabled={profileSaving}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={profileSaving || profileCompressing || !myExecomMember}
+                className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                {profileSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {profileSaving ? "Saving..." : "Save profile"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

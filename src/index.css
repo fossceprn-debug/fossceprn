@@ -99,6 +99,14 @@
 
   * {
     @apply border-border;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   html, body {
@@ -110,6 +118,8 @@
     position: relative;
     -webkit-overflow-scrolling: touch;
     transition: background-color 0.2s ease, color 0.2s ease;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
 
   html.dark, html.dark body {
@@ -224,5 +234,16 @@ html.dark .border-emerald-300 {
 
   .text-balance {
     text-wrap: balance;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 }
