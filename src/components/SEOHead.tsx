@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 export const SITE_ORIGIN = "https://foss.ieprn.co.in";
-const DEFAULT_IMAGE = `${SITE_ORIGIN}/FOSS%20Club%20%E2%80%94%20Logo%20%282%29.png`;
+const DEFAULT_IMAGE = `${SITE_ORIGIN}/og-foss-ceprn.png`;
 
 function getSocialImage(image?: string | null) {
   if (!image) return DEFAULT_IMAGE;

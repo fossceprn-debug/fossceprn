@@ -5,6 +5,9 @@ import { loadEnv } from "vite";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const siteOrigin = "https://foss.ieprn.co.in";
+const defaultImage = `${siteOrigin}/og-foss-ceprn.png`;
+const defaultSupabaseUrl = "https://fngwxkuihlkfsiskicue.supabase.co";
+const defaultSupabaseAnonKey = "sb_publishable_lwF0J4SQl7-aO0_PiGF9tg_4kG4dI6N";
 const publicDir = path.join(root, "public");
 const distDir = path.join(root, "dist");
 const pages = JSON.parse(await readFile(path.join(root, "src", "seo-pages.json"), "utf8"));
@@ -35,9 +38,18 @@ function setHtmlMeta(html, attribute, key, value) {
   return matcher.test(html) ? html.replace(matcher, tag) : html.replace("</head>", `  ${tag}\n  </head>`);
 }
 
+function socialImageUrl(image) {
+  try {
+    const url = new URL(image || defaultImage, siteOrigin);
+    return url.protocol === "https:" ? url.toString() : defaultImage;
+  } catch {
+    return defaultImage;
+  }
+}
+
 function withSeo(template, { title, description, canonicalPath, image }) {
   const canonicalUrl = new URL(canonicalPath, siteOrigin).toString();
-  const imageUrl = image || `${siteOrigin}/FOSS%20Club%20%E2%80%94%20Logo%20%282%29.png`;
+  const imageUrl = socialImageUrl(image);
   let html = template.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
   const metadata = [
     ["name", "description", description],
@@ -47,11 +59,14 @@ function withSeo(template, { title, description, canonicalPath, image }) {
     ["property", "og:title", title],
     ["property", "og:description", description],
     ["property", "og:image", imageUrl],
+    ["property", "og:image:secure_url", imageUrl],
+    ["property", "og:image:alt", title],
     ["property", "og:url", canonicalUrl],
     ["name", "twitter:card", "summary_large_image"],
     ["name", "twitter:title", title],
     ["name", "twitter:description", description],
     ["name", "twitter:image", imageUrl],
+    ["name", "twitter:image:alt", title],
   ];
   for (const [attribute, key, value] of metadata) {
     html = setHtmlMeta(html, attribute, key, value);
@@ -66,12 +81,8 @@ function withSeo(template, { title, description, canonicalPath, image }) {
 }
 
 async function loadPublishedEvents() {
-  const supabaseUrl = env.VITE_SUPABASE_URL;
-  const anonKey = env.VITE_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) {
-    console.warn("SEO sitemap: Supabase environment is unavailable; event detail URLs are omitted.");
-    return [];
-  }
+  const supabaseUrl = env.VITE_SUPABASE_URL || defaultSupabaseUrl;
+  const anonKey = env.VITE_SUPABASE_ANON_KEY || defaultSupabaseAnonKey;
 
   try {
     const endpoint = new URL("/rest/v1/events", supabaseUrl);
@@ -100,13 +111,50 @@ async function loadPublishedEvents() {
   }
 }
 
+async function loadFirstPublishedProjectImage() {
+  const supabaseUrl = env.VITE_SUPABASE_URL || defaultSupabaseUrl;
+  const anonKey = env.VITE_SUPABASE_ANON_KEY || defaultSupabaseAnonKey;
+
+  try {
+    const endpoint = new URL("/rest/v1/projects", supabaseUrl);
+    endpoint.searchParams.set("select", "cover_image");
+    endpoint.searchParams.set("publication_status", "eq.published");
+    endpoint.searchParams.set("cover_image", "not.is.null");
+    endpoint.searchParams.set("order", "created_at.desc");
+    endpoint.searchParams.set("limit", "5");
+    const response = await fetch(endpoint, {
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+      console.warn(`SEO metadata: Supabase returned HTTP ${response.status}; using the default projects image.`);
+      return null;
+    }
+
+    const projects = await response.json();
+    return projects.find((project) => /^https:\/\//i.test(String(project.cover_image || "")))?.cover_image || null;
+  } catch (error) {
+    console.warn("SEO metadata: Could not fetch a published project image.", error.message);
+    return null;
+  }
+}
+
 const events = await loadPublishedEvents();
+const firstEventImage = events.find((event) => /^https:\/\//i.test(String(event.cover_image || "")))?.cover_image;
+const firstProjectImage = await loadFirstPublishedProjectImage();
 const sitemapPaths = Object.keys(pages).map((pathname) => ({
   pathname,
   title: pages[pathname].title,
   description: pages[pathname].description,
-  image: null,
+  image: pages[pathname].image || null,
 }));
+const eventsPage = sitemapPaths.find((page) => page.pathname === "/events");
+if (eventsPage && firstEventImage) eventsPage.image = firstEventImage;
+const projectsPage = sitemapPaths.find((page) => page.pathname === "/projects");
+if (projectsPage && firstProjectImage) projectsPage.image = firstProjectImage;
 
 for (const event of events) {
   const identifier = String(event.slug || event.id);
@@ -122,6 +170,7 @@ for (const event of events) {
     title: `${event.title} | FOSS CEPrn`,
     description,
     image,
+    type: "article",
   });
 }
 
@@ -138,6 +187,7 @@ await writeFile(path.join(distDir, "robots.txt"), robots, "utf8");
 
 const template = await readFile(path.join(distDir, "index.html"), "utf8");
 for (const page of sitemapPaths) {
+  if (page.pathname.startsWith("/events/")) continue;
   const outputPath = page.pathname === "/"
     ? path.join(distDir, "index.html")
     : path.join(distDir, ...page.pathname.split("/").filter(Boolean), "index.html");

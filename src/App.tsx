@@ -57,13 +57,14 @@ function RouteSEO() {
   const { pathname } = useLocation();
   const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
   const canonicalPath = normalizedPath === "/verify" ? "/verify-certificate" : normalizedPath;
-  const page = (seoPages as Record<string, { title: string; description: string }>)[canonicalPath];
+  const page = (seoPages as Record<string, { title: string; description: string; image?: string }>)[canonicalPath];
   const isEventDetail = /^\/events\/[^/]+$/.test(normalizedPath);
 
   return (
     <SEOHead
       title={page?.title || (isEventDetail ? "Event Details | FOSS CEPrn" : "FOSS CEPrn")}
       description={page?.description || "Explore FOSS CEPrn, the student open-source community at College of Engineering Perumon."}
+      image={page?.image}
       canonicalPath={page || isEventDetail ? canonicalPath : undefined}
       indexable={Boolean(page || isEventDetail)}
     />

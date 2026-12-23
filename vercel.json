@@ -1,8 +1,17 @@
 {
+  "functions": {
+    "api/event-preview.mjs": {
+      "includeFiles": "dist/index.html"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",
       "destination": "/api/$1"
+    },
+    {
+      "source": "/events/:slug",
+      "destination": "/api/event-preview?slug=:slug"
     },
     {
       "source": "/about",
