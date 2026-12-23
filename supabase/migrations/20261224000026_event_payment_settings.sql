@@ -39,6 +39,7 @@ CREATE POLICY "Anyone can delete storage objects"
   ON storage.objects FOR DELETE
   USING (bucket_id <> 'event-payment-proofs');
 
+DROP POLICY IF EXISTS "Anyone can upload event payment proofs" ON storage.objects;
 CREATE POLICY "Anyone can upload event payment proofs"
   ON storage.objects FOR INSERT
   WITH CHECK (
@@ -46,9 +47,12 @@ CREATE POLICY "Anyone can upload event payment proofs"
     AND name LIKE 'payment-screenshots/%'
   );
 
+DROP POLICY IF EXISTS "Authenticated users can view event payment proofs" ON storage.objects;
 CREATE POLICY "Authenticated users can view event payment proofs"
   ON storage.objects FOR SELECT
   USING (
     bucket_id = 'event-payment-proofs'
     AND auth.role() = 'authenticated'
   );
+
+NOTIFY pgrst, 'reload schema';
