@@ -86,7 +86,8 @@ export type CertificateTemplateId =
   | "modern-sidebar"
   | "ribbon-modern"
   | "classic-navy-gold"
-  | "emerald-heritage";
+  | "emerald-heritage"
+  | "custom-html";
 
 export const CERTIFICATE_TEMPLATE_OPTIONS: Array<{
   id: CertificateTemplateId;
@@ -150,7 +151,174 @@ export const CERTIFICATE_TEMPLATE_OPTIONS: Array<{
       paperBgColor: "#FFFFFF",
     },
   },
+  {
+    id: "custom-html",
+    badge: "HTML",
+    name: "Custom HTML Template",
+    description: "Paste any A4 HTML/CSS/SVG certificate code or upload an .html file.",
+    defaultColors: {
+      primaryColor: "#00683B",
+      darkColor: "#004D30",
+      accentColor: "#00994B",
+      borderColor: "#008A46",
+      paperBgColor: "#FFFFFF",
+    },
+  },
 ];
+
+export const CUSTOM_HTML_STARTER_TEMPLATE = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1122px;
+    height: 794px;
+    background: {{PAPER_BG_COLOR}};
+    font-family: "Inter", Arial, sans-serif;
+    color: #18251F;
+  }
+  .certificate {
+    position: relative;
+    width: 1122px;
+    height: 794px;
+    background: {{PAPER_BG_COLOR}};
+    border: 6px solid {{PRIMARY_COLOR}};
+    padding: 36px 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    overflow: hidden;
+  }
+  .inner-frame {
+    position: absolute;
+    inset: 12px;
+    border: 1.5px solid {{ACCENT_COLOR}};
+    pointer-events: none;
+  }
+  .logos {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 10px;
+  }
+  .logos img { height: 64px; object-fit: contain; }
+  .org {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    color: {{PRIMARY_COLOR}};
+  }
+  .title {
+    margin-top: 22px;
+    font-size: 38px;
+    font-weight: 900;
+    color: {{DARK_COLOR}};
+    letter-spacing: 1px;
+  }
+  .sub {
+    margin-top: 16px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #64748B;
+  }
+  .name {
+    margin-top: 14px;
+    font-size: 36px;
+    font-weight: 900;
+    color: {{PRIMARY_COLOR}};
+    border-bottom: 3px solid {{ACCENT_COLOR}};
+    padding: 0 28px 8px;
+  }
+  .desc {
+    margin-top: 18px;
+    max-width: 820px;
+    font-size: 17px;
+    line-height: 1.55;
+    color: #334155;
+  }
+  .signatures {
+    margin-top: auto;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 24px;
+    padding-bottom: 14px;
+  }
+  .sig img { height: 48px; object-fit: contain; margin: 0 auto; display: block; }
+  .sig-line { height: 1.5px; background: {{BORDER_COLOR}}; margin: 4px 0 8px; }
+  .sig-name { font-size: 12px; font-weight: 800; color: #0F172A; }
+  .sig-role { font-size: 10px; color: #64748B; margin-top: 2px; }
+  .verify-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: #FFFFFF;
+    border: 2px solid {{ACCENT_COLOR}};
+    border-radius: 10px;
+    padding: 6px 14px;
+    margin-top: 8px;
+  }
+  .verify-bar img { width: 58px; height: 58px; object-fit: contain; }
+  .verify-meta { text-align: left; font-size: 11px; line-height: 1.45; }
+  .verify-meta strong { color: {{PRIMARY_COLOR}}; display: block; }
+</style>
+</head>
+<body>
+  <div class="certificate">
+    <div class="inner-frame"></div>
+    <div class="logos">
+      <img src="{{COLLEGE_LOGO}}" alt="College Logo" />
+      <img src="{{FOSS_LOGO}}" alt="FOSS CEPRN" />
+    </div>
+    <div class="org">FOSS CEPRN • COLLEGE OF ENGINEERING PERUMON</div>
+    <div class="title">{{CERTIFICATE_TITLE}}</div>
+    <div class="sub">{{SUBTITLE}}</div>
+    <div class="name">{{ATTENDEE_NAME}}</div>
+    <p class="desc">
+      {{RECOGNITION_TEXT}} <strong>{{EVENT_TITLE}}</strong>, organized by FOSS CEPRN,
+      College of Engineering Perumon, held on <strong>{{EVENT_DATE}}</strong>.
+    </p>
+    <div class="signatures">
+      <div class="sig">
+        <img src="{{SIG_1}}" alt="Signature 1" />
+        <div class="sig-line"></div>
+        <div class="sig-name">Ms. ABIYA DANIEL</div>
+        <div class="sig-role">COMMUNITY LEAD</div>
+      </div>
+      <div class="sig">
+        <img src="{{SIG_2}}" alt="Signature 2" />
+        <div class="sig-line"></div>
+        <div class="sig-name">Ms. ANJU VENUGOPAL</div>
+        <div class="sig-role">FACULTY COORDINATOR</div>
+      </div>
+      <div class="sig">
+        <img src="{{SIG_3}}" alt="Signature 3" />
+        <div class="sig-line"></div>
+        <div class="sig-name">Ms. SHAFEENA M B</div>
+        <div class="sig-role">FACULTY COORDINATOR</div>
+      </div>
+      <div class="sig">
+        <img src="{{SIG_4}}" alt="Signature 4" />
+        <div class="sig-line"></div>
+        <div class="sig-name">Dr BEJOY ABRAHAM</div>
+        <div class="sig-role">PRINCIPAL</div>
+      </div>
+    </div>
+    <div class="verify-bar">
+      <img src="{{QR_CODE}}" alt="Verify QR" />
+      <div class="verify-meta">
+        <strong>SCAN TO VERIFY CERTIFICATE</strong>
+        <div>Certificate ID: <b>{{CERT_ID}}</b></div>
+        <div>Issued: {{EVENT_DATE}}</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
 
 export interface CertificateThemeConfig {
   templateId?: CertificateTemplateId;
@@ -164,6 +332,7 @@ export interface CertificateThemeConfig {
   titleText?: string;
   subtitleText?: string;
   recognitionText?: string;
+  customHtmlTemplate?: string;
 }
 
 export const DEFAULT_CERTIFICATE_THEME: CertificateThemeConfig = {

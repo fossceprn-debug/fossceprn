@@ -11,8 +11,12 @@ import {
   Loader2,
   AlertCircle,
   Calendar,
+  Link2,
+  ExternalLink,
 } from "lucide-react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
+import { LinkedText } from "@/components/common/LinkedText";
+import { normalizeAnnouncementHref } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,7 +34,7 @@ import {
   updateAnnouncementAdmin,
   deleteAnnouncementAdmin,
 } from "@/lib/adminService";
-import type { AnnouncementItem, PublicationStatus } from "@/types";
+import type { AnnouncementItem, AnnouncementType, PublicationStatus } from "@/types";
 
 export const AdminAnnouncements: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -50,8 +54,13 @@ export const AdminAnnouncements: React.FC = () => {
     title: "",
     content: "",
     category: "General",
+    type: "info" as AnnouncementType,
+    link_url: "",
     publication_status: "published" as PublicationStatus,
   });
+  const [inlineLinkLabel, setInlineLinkLabel] = useState("");
+  const [inlineLinkUrl, setInlineLinkUrl] = useState("");
+  const [showInlineLinkHelper, setShowInlineLinkHelper] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -82,8 +91,13 @@ export const AdminAnnouncements: React.FC = () => {
       title: "",
       content: "",
       category: "General",
+      type: "info",
+      link_url: "",
       publication_status: "published",
     });
+    setInlineLinkLabel("");
+    setInlineLinkUrl("");
+    setShowInlineLinkHelper(false);
     setErrorMsg("");
     setModalOpen(true);
   };
@@ -94,10 +108,33 @@ export const AdminAnnouncements: React.FC = () => {
       title: item.title,
       content: item.content,
       category: item.category || "General",
+      type: item.type || "info",
+      link_url: item.link_url || "",
       publication_status: item.publication_status || "published",
     });
+    setInlineLinkLabel("");
+    setInlineLinkUrl("");
+    setShowInlineLinkHelper(false);
     setErrorMsg("");
     setModalOpen(true);
+  };
+
+  const handleInsertInlineHyperlink = () => {
+    const normalized = normalizeAnnouncementHref(inlineLinkUrl);
+    if (!normalized) {
+      setErrorMsg("Enter a valid URL starting with https:// or /");
+      return;
+    }
+    const label = inlineLinkLabel.trim() || normalized;
+    const token = `[${label}](${normalized})`;
+    setFormData((prev) => ({
+      ...prev,
+      content: prev.content.trim() ? `${prev.content.trim()} ${token}` : token,
+    }));
+    setInlineLinkLabel("");
+    setInlineLinkUrl("");
+    setShowInlineLinkHelper(false);
+    setErrorMsg("");
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -196,9 +233,22 @@ export const AdminAnnouncements: React.FC = () => {
                     {/* Title & Preview */}
                     <td className="py-3 px-4">
                       <div className="flex flex-col">
-                        <span className="font-bold text-slate-900">{item.title}</span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-slate-900">{item.title}</span>
+                          {normalizeAnnouncementHref(item.link_url) && (
+                            <a
+                              href={normalizeAnnouncementHref(item.link_url)!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold hover:underline"
+                            >
+                              <Link2 className="w-2.5 h-2.5" />
+                              <span>Link</span>
+                            </a>
+                          )}
+                        </div>
                         <p className="text-[11px] text-slate-400 line-clamp-1 max-w-md mt-0.5">
-                          {item.content}
+                          <LinkedText text={item.content} />
                         </p>
                       </div>
                     </td>
@@ -296,7 +346,7 @@ export const AdminAnnouncements: React.FC = () => {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Category
@@ -310,6 +360,24 @@ export const AdminAnnouncements: React.FC = () => {
                   <option value="Workshops">Workshops & Events</option>
                   <option value="Hackathon">Hackathons</option>
                   <option value="Important">Important Alert</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Banner Style
+                </label>
+                <select
+                  value={formData.type}
+                  onChange={(e) =>
+                    setFormData({ ...formData, type: e.target.value as AnnouncementType })
+                  }
+                  className="h-9 w-full px-3 rounded-xl border border-slate-200 text-xs bg-white"
+                >
+                  <option value="info">Info (Blue)</option>
+                  <option value="event">Event (Purple)</option>
+                  <option value="success">Highlight (Green)</option>
+                  <option value="warning">Alert (Amber)</option>
                 </select>
               </div>
 
@@ -333,12 +401,64 @@ export const AdminAnnouncements: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Content / Announcement Body *
+                Primary Action Hyperlink URL <span className="text-slate-400 font-normal">(Optional)</span>
               </label>
+              <div className="relative">
+                <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Input
+                  placeholder="https://example.com or /events/workshop-slug"
+                  value={formData.link_url}
+                  onChange={(e) => setFormData({ ...formData, link_url: e.target.value })}
+                  className="h-9 pl-8 text-xs rounded-xl"
+                />
+              </div>
+              <p className="text-[10px] text-slate-400 mt-1">
+                Displays a clickable button next to the announcement banner on the Home page.
+              </p>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Content / Announcement Body *
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowInlineLinkHelper((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800"
+                >
+                  <Link2 className="w-3 h-3" />
+                  <span>{showInlineLinkHelper ? "Close Link Tool" : "+ Insert Inline Hyperlink"}</span>
+                </button>
+              </div>
+              {showInlineLinkHelper && (
+                <div className="mb-2 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                  <Input
+                    placeholder="Link label (e.g. Register here)"
+                    value={inlineLinkLabel}
+                    onChange={(e) => setInlineLinkLabel(e.target.value)}
+                    className="h-8 text-xs bg-white sm:col-span-5"
+                  />
+                  <Input
+                    placeholder="https://... or /events"
+                    value={inlineLinkUrl}
+                    onChange={(e) => setInlineLinkUrl(e.target.value)}
+                    className="h-8 text-xs bg-white sm:col-span-5"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleInsertInlineHyperlink}
+                    className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white sm:col-span-2"
+                  >
+                    Insert
+                  </Button>
+                </div>
+              )}
               <textarea
                 required
                 rows={5}
-                placeholder="Write the full announcement message, dates, prerequisites, and instructions..."
+                placeholder="Write the announcement message. Supports URLs or [Link Text](https://...) inline hyperlinks..."
                 value={formData.content}
                 onChange={(e) => setFormData({ ...formData, content: e.target.value })}
                 className="w-full p-2.5 rounded-xl border border-slate-200 text-xs focus:outline-emerald-600 leading-relaxed"
@@ -382,8 +502,19 @@ export const AdminAnnouncements: React.FC = () => {
                 </span>
               </div>
               <div className="text-xs text-slate-700 leading-relaxed whitespace-pre-line bg-slate-50 p-4 rounded-xl border border-slate-100">
-                {previewItem.content}
+                <LinkedText text={previewItem.content} />
               </div>
+              {normalizeAnnouncementHref(previewItem.link_url) && (
+                <a
+                  href={normalizeAnnouncementHref(previewItem.link_url)!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:underline"
+                >
+                  <span>Open Attached Link</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
             </div>
           )}
         </DialogContent>

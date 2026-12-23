@@ -53,6 +53,7 @@ import { formatDate } from "@/lib/utils";
 import { useAuth } from "@/lib/authContext";
 import { extractPublicReleaseConfig } from "@/lib/publicRelease";
 import { EventRegistrationQuestionsBuilder } from "@/components/events/EventRegistrationQuestionsBuilder";
+import { EventPaymentSettings } from "@/components/events/EventPaymentSettings";
 import { EventAttendeesModal } from "@/components/events/EventAttendeesModal";
 import { DutyLeaveGeneratorPanel } from "@/components/execom/DutyLeaveGeneratorPanel";
 import type {
@@ -102,6 +103,10 @@ export const AdminEvents: React.FC = () => {
     registration_mode: "onsite" as RegistrationMode,
     gform_url: "",
     registration_questions: [] as RegistrationQuestion[],
+    payment_enabled: false,
+    registration_fee: "",
+    payment_upi_id: "",
+    payment_qr_url: "",
     coordinator_name: "",
     coordinator_phone: "",
     coordinator1_name: "",
@@ -165,6 +170,10 @@ export const AdminEvents: React.FC = () => {
       registration_mode: "onsite",
       gform_url: "",
       registration_questions: [],
+      payment_enabled: false,
+      registration_fee: "",
+      payment_upi_id: "",
+      payment_qr_url: "",
       coordinator_name: "",
       coordinator_phone: "",
       coordinator1_name: "",
@@ -239,6 +248,10 @@ export const AdminEvents: React.FC = () => {
       registration_mode: evt.registration_mode || "onsite",
       gform_url: evt.gform_url || "",
       registration_questions: evt.registration_questions || [],
+      payment_enabled: evt.payment_enabled ?? false,
+      registration_fee: evt.registration_fee || "",
+      payment_upi_id: evt.payment_upi_id || "",
+      payment_qr_url: evt.payment_qr_url || "",
       coordinator_name: evt.coordinator_name || "",
       coordinator_phone: evt.coordinator_phone || "",
       coordinator1_name: c1Name,
@@ -296,6 +309,14 @@ export const AdminEvents: React.FC = () => {
     e.preventDefault();
     if (!formData.coordinator1_name.trim()) {
       setErrorMsg("Coordinator 1 is required and must be an active ExeCom member.");
+      return;
+    }
+    if (
+      formData.registration_mode === "onsite" &&
+      formData.payment_enabled &&
+      (!Number(formData.registration_fee) || Number(formData.registration_fee) <= 0 || !formData.payment_qr_url)
+    ) {
+      setErrorMsg("Paid events need a valid registration fee and a payment QR code.");
       return;
     }
 
@@ -1349,12 +1370,21 @@ export const AdminEvents: React.FC = () => {
                   </p>
                 </div>
               ) : (
-                <EventRegistrationQuestionsBuilder
-                  questions={formData.registration_questions}
-                  onChange={(questions) =>
-                    setFormData({ ...formData, registration_questions: questions })
-                  }
-                />
+                <>
+                  <EventRegistrationQuestionsBuilder
+                    questions={formData.registration_questions}
+                    onChange={(questions) =>
+                      setFormData({ ...formData, registration_questions: questions })
+                    }
+                  />
+                  <EventPaymentSettings
+                    enabled={formData.payment_enabled}
+                    fee={formData.registration_fee}
+                    upiId={formData.payment_upi_id}
+                    qrUrl={formData.payment_qr_url}
+                    onChange={(updates) => setFormData({ ...formData, ...updates })}
+                  />
+                </>
               )}
             </div>
 

@@ -831,6 +831,10 @@ function sanitizeEventPayload(payload: Partial<EventItem>): Record<string, any> 
     "registration_mode",
     "gform_url",
     "registration_questions",
+    "payment_enabled",
+    "registration_fee",
+    "payment_upi_id",
+    "payment_qr_url",
     "created_by",
     "created_by_id",
     "approved_by",
@@ -912,6 +916,10 @@ export async function createEventAdmin(event: Partial<EventItem>): Promise<Event
     registration_mode: event.registration_mode || "onsite",
     gform_url: event.gform_url || null,
     registration_questions: event.registration_questions || [],
+    payment_enabled: event.payment_enabled || false,
+    registration_fee: event.registration_fee || null,
+    payment_upi_id: event.payment_upi_id || null,
+    payment_qr_url: event.payment_qr_url || null,
     created_by: event.created_by || null,
     created_by_id: event.created_by_id || null,
     approved_by: event.approved_by || null,
@@ -1999,6 +2007,35 @@ export async function uploadStorageFile(
   });
 }
 
+export async function uploadPaymentScreenshot(file: File, eventId: string): Promise<string> {
+  if (file.size > 150 * 1024 || file.type !== "image/jpeg") {
+    throw new Error("Payment screenshot must be a compressed JPEG no larger than 150 KB.");
+  }
+
+  if (isSupabaseConfigured) {
+    const filePath = `payment-screenshots/${eventId}/${crypto.randomUUID()}.jpg`;
+    const { error } = await supabase.storage.from("event-payment-proofs").upload(filePath, file, {
+      cacheControl: "3600",
+      upsert: false,
+    });
+    if (error) throw error;
+    return filePath;
+  }
+
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Failed to process compressed payment screenshot."));
+      }
+    };
+    reader.onerror = () => reject(new Error("Failed to read compressed payment screenshot."));
+    reader.readAsDataURL(file);
+  });
+}
+
 export async function createGalleryItemAdmin(item: Partial<GalleryItem>): Promise<GalleryItem> {
   const { data, error } = await supabase
     .from("gallery")
@@ -2079,6 +2116,7 @@ export async function getAllAnnouncementsAdmin(): Promise<AnnouncementItem[]> {
 export async function createAnnouncementAdmin(
   announcement: Partial<AnnouncementItem>
 ): Promise<AnnouncementItem> {
+  const pubStatus = announcement.publication_status || "draft";
   const { data, error } = await supabase
     .from("announcements")
     .insert([
@@ -2086,9 +2124,12 @@ export async function createAnnouncementAdmin(
         title: announcement.title,
         content: announcement.content,
         category: announcement.category || "General",
-        publication_status: announcement.publication_status || "draft",
+        type: announcement.type || "info",
+        link_url: announcement.link_url?.trim() || null,
+        is_active: announcement.is_active ?? pubStatus === "published",
+        publication_status: pubStatus,
         published_at:
-          announcement.publication_status === "published"
+          pubStatus === "published"
             ? new Date().toISOString()
             : announcement.published_at || null,
       },
@@ -2106,8 +2147,14 @@ export async function updateAnnouncementAdmin(
   updates: Partial<AnnouncementItem>
 ): Promise<AnnouncementItem> {
   const payload: any = { ...updates };
-  if (updates.publication_status === "published" && !updates.published_at) {
-    payload.published_at = new Date().toISOString();
+  if ("link_url" in updates) {
+    payload.link_url = updates.link_url?.trim() || null;
+  }
+  if (updates.publication_status !== undefined) {
+    payload.is_active = updates.publication_status === "published";
+    if (updates.publication_status === "published" && !updates.published_at) {
+      payload.published_at = new Date().toISOString();
+    }
   }
 
   const { data, error } = await supabase

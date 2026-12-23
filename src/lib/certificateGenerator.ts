@@ -22,6 +22,7 @@ import JSZip from "jszip";
 import type { EventItem, EventRegistration } from "@/types";
 import { syncCertificateToDrive } from "./driveSync";
 import {
+  CUSTOM_HTML_STARTER_TEMPLATE,
   DEFAULT_CERTIFICATE_THEME,
   extractPublicReleaseConfig,
   type CertificateTemplateId,
@@ -103,6 +104,7 @@ interface ResolvedCertTheme {
   titleText: string;
   subtitleText: string;
   recognitionText: string;
+  customHtmlTemplate: string;
   primaryRgb: [number, number, number];
   darkRgb: [number, number, number];
   accentRgb: [number, number, number];
@@ -114,6 +116,11 @@ interface ResolvedCertTheme {
   sidebarMutedRgb: [number, number, number];
   sidebarLabelHex: string;
   sidebarMutedHex: string;
+}
+
+function ensureDarkQrInk(rgb: [number, number, number], fallbackHex = "#0F172A"): string {
+  const luminance = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+  return luminance > 0.45 ? fallbackHex : rgbToHex(rgb);
 }
 
 function parseHexRgb(
@@ -171,7 +178,8 @@ function resolveCertTheme(
   const templateId: CertificateTemplateId =
     merged.templateId === "ribbon-modern" ||
     merged.templateId === "classic-navy-gold" ||
-    merged.templateId === "emerald-heritage"
+    merged.templateId === "emerald-heritage" ||
+    merged.templateId === "custom-html"
       ? merged.templateId
       : "modern-sidebar";
 
@@ -185,6 +193,7 @@ function resolveCertTheme(
     titleText: (merged.titleText || DEFAULT_CERTIFICATE_THEME.titleText || "CERTIFICATE OF PARTICIPATION").trim(),
     subtitleText: (merged.subtitleText || DEFAULT_CERTIFICATE_THEME.subtitleText || "THIS CERTIFICATE IS PROUDLY PRESENTED TO").trim(),
     recognitionText: (merged.recognitionText || DEFAULT_CERTIFICATE_THEME.recognitionText || "IN RECOGNITION OF THEIR ACTIVE PARTICIPATION IN").trim(),
+    customHtmlTemplate: merged.customHtmlTemplate || "",
     primaryRgb,
     darkRgb,
     accentRgb,
@@ -1807,33 +1816,56 @@ function drawPdfCompactQrFooter(
   centerX: number,
   y: number
 ) {
-  const pillW = 92;
-  const pillH = 14.5;
+  const pillW = 124;
+  const pillH = 26.5;
   const startX = centerX - pillW / 2;
 
+  // White card with high-contrast accent border
   doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(...mixRgb(theme.accentRgb, [220, 225, 222], 0.45));
-  doc.setLineWidth(0.32);
-  doc.roundedRect(startX, y, pillW, pillH, 2.2, 2.2, "FD");
+  doc.setDrawColor(...theme.accentRgb);
+  doc.setLineWidth(0.65);
+  doc.roundedRect(startX, y, pillW, pillH, 2.6, 2.6, "FD");
 
+  // Subtle top-left accent stripe inside card
+  doc.setFillColor(...theme.primaryRgb);
+  doc.rect(startX + 0.35, y + 2.2, 1.8, pillH - 4.4, "F");
+
+  // Large high-visibility QR container
+  const qrSize = 21.5;
+  const qrX = startX + 4.5;
+  const qrY = y + 2.5;
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(...mixRgb(theme.accentRgb, [215, 222, 218], 0.45));
+  doc.setLineWidth(0.3);
+  doc.roundedRect(qrX - 0.6, qrY - 0.6, qrSize + 1.2, qrSize + 1.2, 1.2, 1.2, "FD");
   if (qrDataUrl) {
-    doc.addImage(qrDataUrl, "PNG", startX + 2.2, y + 1.4, 11.7, 11.7);
+    doc.addImage(qrDataUrl, "PNG", qrX, qrY, qrSize, qrSize);
   }
 
+  const textX = qrX + qrSize + 5.2;
+
+  // "SCAN TO VERIFY" pill tag
+  doc.setFillColor(...mixRgb(theme.accentRgb, [255, 255, 255], 0.85));
+  doc.roundedRect(textX, y + 3.2, 33, 4.6, 1.2, 1.2, "F");
   doc.setFont("Inter", "bold");
-  doc.setFontSize(6.3);
+  doc.setFontSize(6.2);
   doc.setTextColor(...theme.primaryRgb);
-  doc.text("VERIFIED FOSS CEPRN CERTIFICATE", startX + 16.5, y + 5.2);
+  doc.text("SCAN TO VERIFY", textX + 16.5, y + 6.4, { align: "center" });
 
   doc.setFont("Inter", "bold");
-  doc.setFontSize(6.8);
+  doc.setFontSize(7.4);
   doc.setTextColor(30, 41, 35);
-  doc.text(`ID: ${certId}`, startX + 16.5, y + 9.2);
+  doc.text("VERIFIED FOSS CEPRN CERTIFICATE", textX, y + 12.2);
+
+  doc.setFont("Inter", "bold");
+  doc.setFontSize(8.2);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`ID: ${certId}`, textX, y + 17.4);
 
   doc.setFont("Inter", "normal");
-  doc.setFontSize(5.7);
-  doc.setTextColor(100, 112, 105);
-  doc.text(`Issued: ${formattedDate} • Scan QR to verify`, startX + 16.5, y + 12.6);
+  doc.setFontSize(6.5);
+  doc.setTextColor(90, 102, 95);
+  doc.text(`Issued: ${formattedDate} • fossceprn.org/verify-certificate`, textX, y + 22.3);
 }
 
 async function drawCanvasCompactQrFooter(
@@ -1845,38 +1877,64 @@ async function drawCanvasCompactQrFooter(
   centerX: number,
   y: number
 ) {
-  const pillW = 92;
-  const pillH = 14.5;
+  const pillW = 124;
+  const pillH = 26.5;
   const startX = centerX - pillW / 2;
 
   ctx.fillStyle = "#FFFFFF";
-  ctx.strokeStyle = rgbToHex(mixRgb(theme.accentRgb, [220, 225, 222], 0.45));
-  ctx.lineWidth = 0.32;
+  ctx.strokeStyle = theme.accentColor;
+  ctx.lineWidth = 0.65;
   ctx.beginPath();
-  ctx.roundRect(startX, y, pillW, pillH, 2.2);
+  ctx.roundRect(startX, y, pillW, pillH, 2.6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = theme.primaryColor;
+  ctx.fillRect(startX + 0.35, y + 2.2, 1.8, pillH - 4.4);
+
+  const qrSize = 21.5;
+  const qrX = startX + 4.5;
+  const qrY = y + 2.5;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.strokeStyle = rgbToHex(mixRgb(theme.accentRgb, [215, 222, 218], 0.45));
+  ctx.lineWidth = 0.3;
+  ctx.beginPath();
+  ctx.roundRect(qrX - 0.6, qrY - 0.6, qrSize + 1.2, qrSize + 1.2, 1.2);
   ctx.fill();
   ctx.stroke();
 
   if (qrDataUrl) {
     try {
       const qr = await loadImage(qrDataUrl);
-      ctx.drawImage(qr, startX + 2.2, y + 1.4, 11.7, 11.7);
+      ctx.drawImage(qr, qrX, qrY, qrSize, qrSize);
     } catch {}
   }
 
-  ctx.textAlign = "left";
+  const textX = qrX + qrSize + 5.2;
+
+  ctx.fillStyle = rgbToHex(mixRgb(theme.accentRgb, [255, 255, 255], 0.85));
+  ctx.beginPath();
+  ctx.roundRect(textX, y + 3.2, 33, 4.6, 1.2);
+  ctx.fill();
+
+  ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = theme.primaryColor;
   ctx.font = "bold 2.15px Inter";
-  ctx.fillText("VERIFIED FOSS CEPRN CERTIFICATE", startX + 16.5, y + 5.2);
+  ctx.fillText("SCAN TO VERIFY", textX + 16.5, y + 6.4);
 
+  ctx.textAlign = "left";
   ctx.fillStyle = "#1E2923";
-  ctx.font = "bold 2.35px Inter";
-  ctx.fillText(`ID: ${certId}`, startX + 16.5, y + 9.2);
+  ctx.font = "bold 2.55px Inter";
+  ctx.fillText("VERIFIED FOSS CEPRN CERTIFICATE", textX, y + 12.2);
 
-  ctx.fillStyle = "#647069";
-  ctx.font = "1.95px Inter";
-  ctx.fillText(`Issued: ${formattedDate} • Scan QR to verify`, startX + 16.5, y + 12.6);
+  ctx.fillStyle = "#0F172A";
+  ctx.font = "bold 2.85px Inter";
+  ctx.fillText(`ID: ${certId}`, textX, y + 17.4);
+
+  ctx.fillStyle = "#5A665F";
+  ctx.font = "2.2px Inter";
+  ctx.fillText(`Issued: ${formattedDate} • fossceprn.org/verify-certificate`, textX, y + 22.3);
 }
 
 // ============================================================================
@@ -2097,47 +2155,47 @@ async function renderPdfTemplateRibbonModern(params: {
 
   // Description paragraph
   doc.setFont("Inter", "normal");
-  doc.setFontSize(9.6);
+  doc.setFontSize(9.5);
   doc.setTextColor(32, 42, 38);
   const desc = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}.`;
   const descLines = doc.splitTextToSize(desc, 224);
-  doc.text(descLines, centerX, 118, { align: "center", lineHeightFactor: 1.4 });
+  doc.text(descLines, centerX, 116.5, { align: "center", lineHeightFactor: 1.38 });
 
   doc.setFont("Inter", "normal");
-  doc.setFontSize(8.8);
+  doc.setFontSize(8.5);
   doc.setTextColor(75, 88, 80);
   doc.text(
     "With appreciation for their enthusiasm, learning and contribution to the open-source community.",
     centerX,
-    133,
+    129,
     { align: "center" }
   );
 
   // Signatures (4 evenly spaced)
   const sigCenters = [52, 115, 182, 245];
-  const sigY = 143;
-  const sigLineY = 158;
+  const sigY = 136;
+  const sigLineY = 150;
   for (let i = 0; i < SIGNATURES.length; i++) {
     const s = SIGNATURES[i];
     const cx = sigCenters[i];
-    await addPdfImage(doc, preparedSignatures[i] || s.src, cx - 19, sigY, 38, 13.5);
+    await addPdfImage(doc, preparedSignatures[i] || s.src, cx - 19, sigY, 38, 12.8);
     doc.setDrawColor(...theme.accentRgb);
     doc.setLineWidth(0.45);
     doc.line(cx - 21, sigLineY, cx + 21, sigLineY);
     doc.setFont("Inter", "bold");
-    doc.setFontSize(7.6);
+    doc.setFontSize(7.5);
     doc.setTextColor(16, 22, 25);
-    fitText(doc, s.name, 42, 7.6, 5.4);
-    doc.text(s.name, cx, 163.2, { align: "center" });
+    fitText(doc, s.name, 42, 7.5, 5.4);
+    doc.text(s.name, cx, 155, { align: "center" });
     doc.setFont("Inter", "normal");
-    doc.setFontSize(6.4);
+    doc.setFontSize(6.3);
     doc.setTextColor(80, 90, 84);
-    fitText(doc, s.role, 42, 6.4, 4.8);
-    doc.text(s.role, cx, 167.8, { align: "center" });
+    fitText(doc, s.role, 42, 6.3, 4.8);
+    doc.text(s.role, cx, 159.5, { align: "center" });
   }
 
-  // Centered verification pill clear of lower corner artwork
-  drawPdfCompactQrFooter(doc, certId, formattedDate, qrDataUrl, theme, centerX, 178);
+  // Prominent verification card clear of lower corner artwork
+  drawPdfCompactQrFooter(doc, certId, formattedDate, qrDataUrl, theme, centerX, 166.5);
 }
 
 async function renderCanvasTemplateRibbonModern(params: {
@@ -2335,45 +2393,45 @@ async function renderCanvasTemplateRibbonModern(params: {
   drawCanvasDiamond(ctx, lineEnd, lineY, 1.6, theme.accentColor);
 
   ctx.fillStyle = "#202A26";
-  ctx.font = "3.35px Inter";
+  ctx.font = "3.3px Inter";
   const desc = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}.`;
   const descLines = canvasWrap(ctx, desc, 224);
   descLines.forEach((line, i) => {
-    ctx.fillText(line, centerX, 118 + i * 4.6);
+    ctx.fillText(line, centerX, 116.5 + i * 4.5);
   });
 
   ctx.fillStyle = "#4B5850";
-  ctx.font = "3.05px Inter";
+  ctx.font = "2.95px Inter";
   ctx.fillText(
     "With appreciation for their enthusiasm, learning and contribution to the open-source community.",
     centerX,
-    133
+    129
   );
 
   // Signatures
   const sigCenters = [52, 115, 182, 245];
-  const sigY = 143;
-  const sigLineY = 158;
+  const sigY = 136;
+  const sigLineY = 150;
   for (let i = 0; i < SIGNATURES.length; i++) {
     const s = SIGNATURES[i];
     const cx = sigCenters[i];
     try {
       const img = await loadImage(preparedSignatures[i] || s.src);
-      drawCanvasImage(ctx, img, cx - 19, sigY, 38, 13.5);
+      drawCanvasImage(ctx, img, cx - 19, sigY, 38, 12.8);
     } catch {}
     ctx.strokeStyle = theme.accentColor;
     ctx.lineWidth = 0.45;
     drawCanvasPolyline(ctx, [[cx - 21, sigLineY], [cx + 21, sigLineY]]);
     ctx.textAlign = "center";
     ctx.fillStyle = "#101619";
-    canvasFitFont(ctx, s.name, 42, 2.65, 1.85, "Inter", "bold");
-    ctx.fillText(s.name, cx, 163.2);
+    canvasFitFont(ctx, s.name, 42, 2.6, 1.85, "Inter", "bold");
+    ctx.fillText(s.name, cx, 155);
     ctx.fillStyle = "#505A54";
-    canvasFitFont(ctx, s.role, 42, 2.2, 1.65, "Inter", "normal");
-    ctx.fillText(s.role, cx, 167.8);
+    canvasFitFont(ctx, s.role, 42, 2.15, 1.65, "Inter", "normal");
+    ctx.fillText(s.role, cx, 159.5);
   }
 
-  await drawCanvasCompactQrFooter(ctx, certId, formattedDate, qrDataUrl, theme, centerX, 178);
+  await drawCanvasCompactQrFooter(ctx, certId, formattedDate, qrDataUrl, theme, centerX, 166.5);
 }
 
 // ============================================================================
@@ -2518,20 +2576,20 @@ async function renderPdfTemplateClassicNavyGold(params: {
 
   // Formal serif description
   doc.setFont("times", "normal");
-  doc.setFontSize(10.8);
+  doc.setFontSize(10.5);
   doc.setTextColor(48, 55, 68);
   const body = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}, with appreciation for their dedication and enthusiasm.`;
   const bodyLines = doc.splitTextToSize(body, 212);
-  doc.text(bodyLines, centerX, 112.5, { align: "center", lineHeightFactor: 1.45 });
+  doc.text(bodyLines, centerX, 109.5, { align: "center", lineHeightFactor: 1.4 });
 
   // Four Signatures
   const sigCenters = [58, 119, 178, 239];
-  const sigY = 138.5;
-  const sigLineY = 152.5;
+  const sigY = 130;
+  const sigLineY = 143.5;
   for (let i = 0; i < SIGNATURES.length; i++) {
     const s = SIGNATURES[i];
     const cx = sigCenters[i];
-    await addPdfImage(doc, preparedSignatures[i] || s.src, cx - 17, sigY, 34, 12.5);
+    await addPdfImage(doc, preparedSignatures[i] || s.src, cx - 17, sigY, 34, 12.2);
     doc.setDrawColor(...theme.accentRgb);
     doc.setLineWidth(0.3);
     doc.line(cx - 21, sigLineY, cx + 21, sigLineY);
@@ -2539,16 +2597,16 @@ async function renderPdfTemplateClassicNavyGold(params: {
     doc.setFontSize(7.4);
     doc.setTextColor(...theme.primaryRgb);
     fitText(doc, s.name, 42, 7.4, 5.2);
-    doc.text(s.name, cx, 157.5, { align: "center" });
+    doc.text(s.name, cx, 148.5, { align: "center" });
     doc.setFont("Inter", "normal");
     doc.setFontSize(6.2);
     doc.setTextColor(83, 91, 102);
     fitText(doc, s.role, 42, 6.2, 4.6);
-    doc.text(s.role, cx, 162, { align: "center" });
+    doc.text(s.role, cx, 153, { align: "center" });
   }
 
-  // Compact QR Verification Badge centered cleanly above bottom border
-  drawPdfCompactQrFooter(doc, certId, formattedDate, qrDataUrl, theme, centerX, 172);
+  // Prominent QR Verification Card centered cleanly above bottom border
+  drawPdfCompactQrFooter(doc, certId, formattedDate, qrDataUrl, theme, centerX, 161);
 }
 
 async function renderCanvasTemplateClassicNavyGold(params: {
@@ -2684,22 +2742,22 @@ async function renderCanvasTemplateClassicNavyGold(params: {
   drawCanvasPolyline(ctx, [[centerX - 88, 101.2], [centerX + 88, 101.2]]);
 
   ctx.fillStyle = "#303744";
-  ctx.font = "3.8px Georgia, serif";
+  ctx.font = "3.7px Georgia, serif";
   const body = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}, with appreciation for their dedication and enthusiasm.`;
   const bodyLines = canvasWrap(ctx, body, 212);
   bodyLines.forEach((line, i) => {
-    ctx.fillText(line, centerX, 112.5 + i * 5.2);
+    ctx.fillText(line, centerX, 109.5 + i * 5.0);
   });
 
   const sigCenters = [58, 119, 178, 239];
-  const sigY = 138.5;
-  const sigLineY = 152.5;
+  const sigY = 130;
+  const sigLineY = 143.5;
   for (let i = 0; i < SIGNATURES.length; i++) {
     const s = SIGNATURES[i];
     const cx = sigCenters[i];
     try {
       const img = await loadImage(preparedSignatures[i] || s.src);
-      drawCanvasImage(ctx, img, cx - 17, sigY, 34, 12.5);
+      drawCanvasImage(ctx, img, cx - 17, sigY, 34, 12.2);
     } catch {}
     ctx.strokeStyle = theme.accentColor;
     ctx.lineWidth = 0.3;
@@ -2707,13 +2765,13 @@ async function renderCanvasTemplateClassicNavyGold(params: {
     ctx.textAlign = "center";
     ctx.fillStyle = theme.primaryColor;
     canvasFitFont(ctx, s.name, 42, 2.6, 1.85, "Inter", "bold");
-    ctx.fillText(s.name, cx, 157.5);
+    ctx.fillText(s.name, cx, 148.5);
     ctx.fillStyle = "#535B66";
     canvasFitFont(ctx, s.role, 42, 2.15, 1.65, "Inter", "normal");
-    ctx.fillText(s.role, cx, 162);
+    ctx.fillText(s.role, cx, 153);
   }
 
-  await drawCanvasCompactQrFooter(ctx, certId, formattedDate, qrDataUrl, theme, centerX, 172);
+  await drawCanvasCompactQrFooter(ctx, certId, formattedDate, qrDataUrl, theme, centerX, 161);
 }
 
 // ============================================================================
@@ -2869,20 +2927,20 @@ async function renderPdfTemplateEmeraldHeritage(params: {
 
   // Serif description
   doc.setFont("times", "normal");
-  doc.setFontSize(10.8);
+  doc.setFontSize(10.5);
   doc.setTextColor(53, 68, 62);
   const body = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}, with appreciation for their enthusiasm and commitment.`;
   const bodyLines = doc.splitTextToSize(body, 210);
-  doc.text(bodyLines, centerX, 112.5, { align: "center", lineHeightFactor: 1.45 });
+  doc.text(bodyLines, centerX, 109.5, { align: "center", lineHeightFactor: 1.4 });
 
   // Four Signatures
   const sigCenters = [58, 119, 178, 239];
-  const sigY = 138.5;
-  const sigLineY = 152.5;
+  const sigY = 130;
+  const sigLineY = 143.5;
   for (let i = 0; i < SIGNATURES.length; i++) {
     const s = SIGNATURES[i];
     const cx = sigCenters[i];
-    await addPdfImage(doc, preparedSignatures[i] || s.src, cx - 17, sigY, 34, 12.5);
+    await addPdfImage(doc, preparedSignatures[i] || s.src, cx - 17, sigY, 34, 12.2);
     doc.setDrawColor(...theme.accentRgb);
     doc.setLineWidth(0.32);
     doc.line(cx - 21, sigLineY, cx + 21, sigLineY);
@@ -2890,15 +2948,15 @@ async function renderPdfTemplateEmeraldHeritage(params: {
     doc.setFontSize(7.4);
     doc.setTextColor(...theme.primaryRgb);
     fitText(doc, s.name, 42, 7.4, 5.2);
-    doc.text(s.name, cx, 157.5, { align: "center" });
+    doc.text(s.name, cx, 148.5, { align: "center" });
     doc.setFont("Inter", "normal");
     doc.setFontSize(6.2);
     doc.setTextColor(104, 117, 110);
     fitText(doc, s.role, 42, 6.2, 4.6);
-    doc.text(s.role, cx, 162, { align: "center" });
+    doc.text(s.role, cx, 153, { align: "center" });
   }
 
-  drawPdfCompactQrFooter(doc, certId, formattedDate, qrDataUrl, theme, centerX, 172);
+  drawPdfCompactQrFooter(doc, certId, formattedDate, qrDataUrl, theme, centerX, 161);
 }
 
 async function renderCanvasTemplateEmeraldHeritage(params: {
@@ -3053,22 +3111,22 @@ async function renderCanvasTemplateEmeraldHeritage(params: {
   drawCanvasPolyline(ctx, [[centerX - 82, 101.2], [centerX + 82, 101.2]]);
 
   ctx.fillStyle = "#35443E";
-  ctx.font = "3.8px Georgia, serif";
+  ctx.font = "3.7px Georgia, serif";
   const body = `${theme.recognitionText.toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${eventTitle}, organized by FOSS CEPRN, College of Engineering Perumon, on ${formattedDate}, with appreciation for their enthusiasm and commitment.`;
   const bodyLines = canvasWrap(ctx, body, 210);
   bodyLines.forEach((line, i) => {
-    ctx.fillText(line, centerX, 112.5 + i * 5.2);
+    ctx.fillText(line, centerX, 109.5 + i * 5.0);
   });
 
   const sigCenters = [58, 119, 178, 239];
-  const sigY = 138.5;
-  const sigLineY = 152.5;
+  const sigY = 130;
+  const sigLineY = 143.5;
   for (let i = 0; i < SIGNATURES.length; i++) {
     const s = SIGNATURES[i];
     const cx = sigCenters[i];
     try {
       const img = await loadImage(preparedSignatures[i] || s.src);
-      drawCanvasImage(ctx, img, cx - 17, sigY, 34, 12.5);
+      drawCanvasImage(ctx, img, cx - 17, sigY, 34, 12.2);
     } catch {}
     ctx.strokeStyle = theme.accentColor;
     ctx.lineWidth = 0.32;
@@ -3076,13 +3134,13 @@ async function renderCanvasTemplateEmeraldHeritage(params: {
     ctx.textAlign = "center";
     ctx.fillStyle = theme.primaryColor;
     canvasFitFont(ctx, s.name, 42, 2.6, 1.85, "Inter", "bold");
-    ctx.fillText(s.name, cx, 157.5);
+    ctx.fillText(s.name, cx, 148.5);
     ctx.fillStyle = "#68756E";
     canvasFitFont(ctx, s.role, 42, 2.15, 1.65, "Inter", "normal");
-    ctx.fillText(s.role, cx, 162);
+    ctx.fillText(s.role, cx, 153);
   }
 
-  await drawCanvasCompactQrFooter(ctx, certId, formattedDate, qrDataUrl, theme, centerX, 172);
+  await drawCanvasCompactQrFooter(ctx, certId, formattedDate, qrDataUrl, theme, centerX, 161);
 }
 
 // ============================================================================
@@ -3247,9 +3305,9 @@ export async function generateAttendeeCertificate(
       verifyUrl,
       {
         width: 800,
-        margin: 2,
+        margin: 1,
         color: {
-          dark: theme.darkColor,
+          dark: ensureDarkQrInk(theme.darkRgb),
           light: "#ffffff",
         },
         errorCorrectionLevel: "H",
@@ -3265,6 +3323,65 @@ export async function generateAttendeeCertificate(
     prepareTransparentLogo(crestLogoBase64),
     prepareTransparentLogo(fossClubLogoBase64),
   ]);
+
+  const filename = formatCertificateFilename(attendee.full_name, certId);
+
+  // ==========================================================================
+  // CUSTOM HTML CERTIFICATE RENDERER (PDF + PNG FROM SANITIZED HTML TEMPLATE)
+  // ==========================================================================
+
+  if (theme.templateId === "custom-html") {
+    const customOut = await renderCustomHtmlCertificate({
+      rawHtml: theme.customHtmlTemplate || CUSTOM_HTML_STARTER_TEMPLATE,
+      attendeeName,
+      eventTitle: event.title,
+      formattedDate,
+      certId,
+      qrDataUrl,
+      verifyUrl,
+      preparedSignatures,
+      crestLogoSrc,
+      fossLogoSrc,
+      theme,
+    });
+
+    const doc = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: "a4",
+      compress: true,
+    });
+    doc.addImage(customOut.pngDataUrl, "PNG", 0, 0, PAGE_W, PAGE_H);
+
+    const pdfBlob = doc.output("blob");
+    const pdfBase64 = doc.output("datauristring").split(",")[1];
+
+    if (event.certificate_drive_link) {
+      try {
+        await syncCertificateToDrive({
+          eventId: event.id,
+          eventTitle: event.title,
+          driveLink: event.certificate_drive_link,
+          certificateId: certId,
+          attendeeName: attendee.full_name,
+          attendeeEmail: attendee.email,
+          filename,
+          pdfBlob,
+          pdfBase64,
+        });
+      } catch (driveError) {
+        console.warn("Certificate Google Drive sync failed:", driveError);
+      }
+    }
+
+    return {
+      certificateId: certId,
+      pngDataUrl: customOut.pngDataUrl,
+      pdfBlob,
+      filename,
+      pdfBase64,
+    };
+  }
 
   // ==========================================================================
   // PDF
@@ -3331,8 +3448,6 @@ export async function generateAttendeeCertificate(
   // ==========================================================================
   // OUTPUT
   // ==========================================================================
-
-  const filename = formatCertificateFilename(attendee.full_name, certId);
 
   const pdfBlob = doc.output("blob");
 

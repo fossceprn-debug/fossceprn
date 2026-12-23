@@ -89,6 +89,10 @@ export interface EventItem {
   registration_mode?: RegistrationMode;
   gform_url?: string | null;
   registration_questions?: RegistrationQuestion[] | null;
+  payment_enabled?: boolean;
+  registration_fee?: string | null;
+  payment_upi_id?: string | null;
+  payment_qr_url?: string | null;
   created_by?: string | null;
   created_by_id?: string | null;
   approved_by?: string | null;

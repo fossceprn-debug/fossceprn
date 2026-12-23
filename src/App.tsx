@@ -3,6 +3,8 @@ import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "@/lib/authContext";
 import { ThemeProvider } from "@/lib/themeContext";
+import { SEOHead } from "@/components/SEOHead";
+import seoPages from "@/seo-pages.json";
 
 // Public Pages
 import Home from "@/pages/Home";
@@ -51,6 +53,23 @@ const queryClient = new QueryClient({
   },
 });
 
+function RouteSEO() {
+  const { pathname } = useLocation();
+  const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  const canonicalPath = normalizedPath === "/verify" ? "/verify-certificate" : normalizedPath;
+  const page = (seoPages as Record<string, { title: string; description: string }>)[canonicalPath];
+  const isEventDetail = /^\/events\/[^/]+$/.test(normalizedPath);
+
+  return (
+    <SEOHead
+      title={page?.title || (isEventDetail ? "Event Details | FOSS CEPrn" : "FOSS CEPrn")}
+      description={page?.description || "Explore FOSS CEPrn, the student open-source community at College of Engineering Perumon."}
+      canonicalPath={page || isEventDetail ? canonicalPath : undefined}
+      indexable={Boolean(page || isEventDetail)}
+    />
+  );
+}
+
 // Scroll to top helper on route change
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -69,6 +88,7 @@ export function App() {
         <AuthProvider>
           <BrowserRouter>
           <ScrollToTop />
+          <RouteSEO />
           <Routes>
             {/* Public Routes */}
             <Route path="/" element={<Home />} />

@@ -28,7 +28,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import { formatDate } from "@/lib/utils";
-import { registerForEvent } from "@/lib/adminService";
+import { registerForEvent, uploadPaymentScreenshot } from "@/lib/adminService";
+import { compressImageFile } from "@/lib/imageCompression";
 import { extractEventWhatsAppLink } from "@/lib/supabase";
 import { filterUserQuestions } from "@/lib/publicRelease";
 
@@ -81,6 +82,10 @@ export const EventRegistrationModal: React.FC<
   const [semester, setSemester] = useState("");
   const [division, setDivision] = useState("");
   const [rollNo, setRollNo] = useState("");
+  const [paymentTransactionId, setPaymentTransactionId] = useState("");
+  const [paymentScreenshot, setPaymentScreenshot] = useState<File | null>(null);
+  const [paymentScreenshotPreview, setPaymentScreenshotPreview] = useState("");
+  const [compressingScreenshot, setCompressingScreenshot] = useState(false);
 
   // Dynamic question responses
   const [customResponses, setCustomResponses] = useState<
@@ -114,6 +119,10 @@ export const EventRegistrationModal: React.FC<
       setSemester("");
       setDivision("");
       setRollNo("");
+      setPaymentTransactionId("");
+      setPaymentScreenshot(null);
+      setPaymentScreenshotPreview("");
+      setCompressingScreenshot(false);
       setCustomResponses({});
       setRegistration(null);
       setQrDataUrl("");
@@ -122,6 +131,32 @@ export const EventRegistrationModal: React.FC<
       autoDownloadedRef.current = false;
     }
   }, [isOpen, event.id]);
+
+  useEffect(() => {
+    if (!paymentScreenshotPreview.startsWith("blob:")) return;
+    return () => URL.revokeObjectURL(paymentScreenshotPreview);
+  }, [paymentScreenshotPreview]);
+
+  const handlePaymentScreenshot = async (file?: File) => {
+    if (!file) return;
+    setErrorMessage("");
+    setCompressingScreenshot(true);
+    try {
+      const compressed = await compressImageFile(file, {
+        targetKb: 150,
+        maxWidth: 1400,
+        maxHeight: 1400,
+      });
+      setPaymentScreenshot(compressed);
+      setPaymentScreenshotPreview(URL.createObjectURL(compressed));
+    } catch (err) {
+      setPaymentScreenshot(null);
+      setPaymentScreenshotPreview("");
+      setErrorMessage(err instanceof Error ? err.message : "Could not compress the payment screenshot.");
+    } finally {
+      setCompressingScreenshot(false);
+    }
+  };
 
   // Generate registration QR
   useEffect(() => {
@@ -198,6 +233,14 @@ export const EventRegistrationModal: React.FC<
       setErrorMessage("Please enter your Roll No.");
       return;
     }
+    if (event.payment_enabled && !paymentTransactionId.trim()) {
+      setErrorMessage("Please enter your payment transaction ID.");
+      return;
+    }
+    if (event.payment_enabled && !paymentScreenshot) {
+      setErrorMessage("Please upload your payment screenshot.");
+      return;
+    }
 
     const questions: RegistrationQuestion[] = filterUserQuestions(
       event.registration_questions
@@ -220,6 +263,9 @@ export const EventRegistrationModal: React.FC<
 
     try {
       const composedClassSemester = `${semester} ${department} ${division}`;
+      const paymentScreenshotPath = event.payment_enabled && paymentScreenshot
+        ? await uploadPaymentScreenshot(paymentScreenshot, event.id)
+        : null;
       const res = await registerForEvent({
         event_id: event.id,
         full_name: fullName,
@@ -232,6 +278,12 @@ export const EventRegistrationModal: React.FC<
           Semester: semester,
           Division: division,
           "Roll No": rollNo.trim(),
+          ...(event.payment_enabled
+            ? {
+                payment_transaction_id: paymentTransactionId.trim(),
+                payment_screenshot_path: paymentScreenshotPath,
+              }
+            : {}),
         },
       });
 
@@ -622,6 +674,67 @@ export const EventRegistrationModal: React.FC<
 
                 {/* Dynamic Questions */}
 
+                {event.payment_enabled && (
+                  <div className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900">Payment details</h4>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Registration fee: <strong>₹{event.registration_fee}</strong>
+                        {event.payment_upi_id ? ` · UPI: ${event.payment_upi_id}` : ""}
+                      </p>
+                    </div>
+                    {event.payment_qr_url && (
+                      <img
+                        src={event.payment_qr_url}
+                        alt="Event payment QR code"
+                        className="h-36 w-36 rounded-lg border bg-white object-contain p-2"
+                      />
+                    )}
+                    <div>
+                      <label className="mb-1.5 block text-xs font-bold">
+                        Transaction ID <span className="text-rose-500">*</span>
+                      </label>
+                      <Input
+                        required
+                        value={paymentTransactionId}
+                        onChange={(e) => setPaymentTransactionId(e.target.value)}
+                        placeholder="Enter the UPI/payment transaction ID"
+                        className="h-11 rounded-xl bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-bold">
+                        Payment screenshot <span className="text-rose-500">*</span>
+                      </label>
+                      <Input
+                        type="file"
+                        accept="image/*"
+                        disabled={compressingScreenshot}
+                        onChange={(e) => {
+                          void handlePaymentScreenshot(e.target.files?.[0]);
+                          e.currentTarget.value = "";
+                        }}
+                        className="h-auto rounded-xl bg-white py-2"
+                      />
+                      {compressingScreenshot && (
+                        <p className="mt-1 text-[11px] text-slate-500">Compressing screenshot...</p>
+                      )}
+                      {paymentScreenshot && paymentScreenshotPreview && (
+                        <div className="mt-2 flex items-center gap-3">
+                          <img
+                            src={paymentScreenshotPreview}
+                            alt="Compressed payment screenshot preview"
+                            className="h-20 w-20 rounded-lg border bg-white object-cover"
+                          />
+                          <p className="text-[11px] text-slate-500">
+                            Compressed image ready: {(paymentScreenshot.size / 1024).toFixed(1)} KB. Only this compressed copy is uploaded.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {(() => {
                   const userQuestions = filterUserQuestions(event.registration_questions);
                   if (userQuestions.length === 0) return null;
@@ -726,7 +839,7 @@ export const EventRegistrationModal: React.FC<
 
                   <Button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || compressingScreenshot}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-6 gap-2"
                   >
 

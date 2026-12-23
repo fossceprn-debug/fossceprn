@@ -52,6 +52,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import { useTheme } from "@/lib/themeContext";
+import { LinkedText } from "@/components/common/LinkedText";
+import { normalizeAnnouncementHref } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,6 +93,7 @@ import { ActivityCalendar, getCategoryBadgeClasses } from "@/components/calendar
 import { formatDate } from "@/lib/utils";
 import { compressProfileImage } from "@/lib/imageCompression";
 import { EventRegistrationQuestionsBuilder } from "@/components/events/EventRegistrationQuestionsBuilder";
+import { EventPaymentSettings } from "@/components/events/EventPaymentSettings";
 import { EventAttendeesModal } from "@/components/events/EventAttendeesModal";
 import { resendRegistrationTicket } from "@/lib/emailService";
 import { generateTicketPdf } from "@/lib/passGenerator";
@@ -286,6 +289,10 @@ export const ExecomDashboard: React.FC = () => {
     registration_mode: "onsite" as RegistrationMode,
     gform_url: "",
     registration_questions: [] as RegistrationQuestion[],
+    payment_enabled: false,
+    registration_fee: "",
+    payment_upi_id: "",
+    payment_qr_url: "",
     coordinator_name: "",
     coordinator_phone: "",
     coordinator1_name: "",
@@ -1127,6 +1134,10 @@ export const ExecomDashboard: React.FC = () => {
       registration_mode: "onsite",
       gform_url: "",
       registration_questions: [],
+      payment_enabled: false,
+      registration_fee: "",
+      payment_upi_id: "",
+      payment_qr_url: "",
       coordinator_name: myMember ? myMember.full_name : user?.full_name || "",
       coordinator_phone: (myMember as any)?.phone_number || "",
       coordinator1_name: myMember ? myMember.full_name : "",
@@ -1207,6 +1218,10 @@ export const ExecomDashboard: React.FC = () => {
       registration_mode: evt.registration_mode || "onsite",
       gform_url: evt.gform_url || "",
       registration_questions: evt.registration_questions || [],
+      payment_enabled: evt.payment_enabled ?? false,
+      registration_fee: evt.registration_fee || "",
+      payment_upi_id: evt.payment_upi_id || "",
+      payment_qr_url: evt.payment_qr_url || "",
       coordinator_name: evt.coordinator_name || "",
       coordinator_phone: evt.coordinator_phone || "",
       coordinator1_name: c1Name,
@@ -1279,6 +1294,14 @@ export const ExecomDashboard: React.FC = () => {
     // Validation: Minimum 1 coordinator must be an active ExeCom member
     if (!eventForm.coordinator1_name.trim()) {
       setEventError("Coordinator 1 is required and must be an active ExeCom member.");
+      return;
+    }
+    if (
+      eventForm.registration_mode === "onsite" &&
+      eventForm.payment_enabled &&
+      (!Number(eventForm.registration_fee) || Number(eventForm.registration_fee) <= 0 || !eventForm.payment_qr_url)
+    ) {
+      setEventError("Paid events need a valid registration fee and a payment QR code.");
       return;
     }
 
@@ -3109,12 +3132,14 @@ export const ExecomDashboard: React.FC = () => {
                           {new Date(item.created_at).toLocaleDateString()}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">{item.content}</p>
-                      {item.link_url && (
+                      <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                        <LinkedText text={item.content} />
+                      </p>
+                      {normalizeAnnouncementHref(item.link_url) && (
                         <a
-                          href={item.link_url}
+                          href={normalizeAnnouncementHref(item.link_url)!}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline pt-1"
                         >
                           <span>Learn more</span>
@@ -3698,12 +3723,21 @@ export const ExecomDashboard: React.FC = () => {
                   </p>
                 </div>
               ) : (
-                <EventRegistrationQuestionsBuilder
-                  questions={eventForm.registration_questions}
-                  onChange={(questions) =>
-                    setEventForm({ ...eventForm, registration_questions: questions })
-                  }
-                />
+                <>
+                  <EventRegistrationQuestionsBuilder
+                    questions={eventForm.registration_questions}
+                    onChange={(questions) =>
+                      setEventForm({ ...eventForm, registration_questions: questions })
+                    }
+                  />
+                  <EventPaymentSettings
+                    enabled={eventForm.payment_enabled}
+                    fee={eventForm.registration_fee}
+                    upiId={eventForm.payment_upi_id}
+                    qrUrl={eventForm.payment_qr_url}
+                    onChange={(updates) => setEventForm({ ...eventForm, ...updates })}
+                  />
+                </>
               )}
             </div>
 

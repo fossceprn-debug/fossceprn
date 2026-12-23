@@ -10,6 +10,8 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { LinkedText } from "@/components/common/LinkedText";
+import { normalizeAnnouncementHref } from "@/lib/utils";
 import type { AnnouncementItem } from "@/types";
 
 export const AnnouncementBanner: React.FC = () => {
@@ -118,7 +120,8 @@ export const AnnouncementBanner: React.FC = () => {
   };
 
   const style = typeConfig[activeItem.type || "info"] || typeConfig.info;
-  const isExternal = activeItem.link_url?.startsWith("http");
+  const resolvedLink = normalizeAnnouncementHref(activeItem.link_url);
+  const isExternal = Boolean(resolvedLink && /^https?:\/\//i.test(resolvedLink));
 
   return (
     <div
@@ -135,24 +138,27 @@ export const AnnouncementBanner: React.FC = () => {
               <span className={`font-bold ${style.text} tracking-tight`}>
                 {activeItem.title}:
               </span>
-              <span className="text-slate-700 truncate max-w-xl">
-                {activeItem.content}
+              <span className="text-slate-700 break-words">
+                <LinkedText
+                  text={activeItem.content}
+                  linkClassName={`underline font-semibold ${style.accent} hover:opacity-80`}
+                />
               </span>
             </div>
 
-            {activeItem.link_url && (
+            {resolvedLink && (
               isExternal ? (
                 <a
-                  href={activeItem.link_url}
+                  href={resolvedLink}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className={`inline-flex items-center gap-1 font-semibold text-xs ${style.accent} hover:underline shrink-0 ml-1`}
                 >
                   Learn more <ExternalLink className="w-3 h-3" />
                 </a>
               ) : (
                 <Link
-                  to={activeItem.link_url}
+                  to={resolvedLink}
                   className={`inline-flex items-center gap-1 font-semibold text-xs ${style.accent} hover:underline shrink-0 ml-1`}
                 >
                   View details <ArrowRight className="w-3 h-3" />

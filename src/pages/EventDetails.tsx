@@ -21,6 +21,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { formatDate } from "@/lib/utils";
 import { getEventBySlugOrId } from "@/lib/supabase";
 import { EventRegistrationModal } from "@/components/events/EventRegistrationModal";
+import { SEOHead } from "@/components/SEOHead";
 import type { EventItem } from "@/types";
 
 export const EventDetails: React.FC = () => {
@@ -74,6 +75,11 @@ export const EventDetails: React.FC = () => {
   if (!event) {
     return (
       <PageLayout>
+        <SEOHead
+          title="Event Not Found | FOSS CEPrn"
+          description="This FOSS CEPrn event could not be found."
+          indexable={false}
+        />
         <div className="container mx-auto px-4 py-24 text-center max-w-md space-y-4">
           <div className="w-12 h-12 rounded-full bg-foss-greenLight flex items-center justify-center text-foss-green mx-auto">
             <Calendar className="w-6 h-6" />
@@ -92,6 +98,13 @@ export const EventDetails: React.FC = () => {
 
   return (
     <PageLayout>
+      <SEOHead
+        title={`${event.title} | FOSS CEPrn`}
+        description={event.description.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160)}
+        canonicalPath={`/events/${encodeURIComponent(event.slug || event.id)}`}
+        image={event.cover_image}
+        type="article"
+      />
       {/* Back button bar */}
       <div className="bg-foss-lightBg/50 border-b border-border py-4">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">

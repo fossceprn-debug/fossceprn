@@ -184,7 +184,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative w-72 bg-white h-full flex flex-col justify-between shadow-2xl p-4 z-10 overflow-y-auto">
+          <div className="relative w-72 bg-white h-full flex flex-col justify-between shadow-2xl p-4 z-10 overflow-y-auto scrollbar-none">
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-slate-100">
                 <div className="flex items-center gap-2">
@@ -381,7 +381,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </header>
 
         {/* Page Content Body (Scrolls independently while sidebar & top header stay static) */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden w-full">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden w-full scrollbar-none">
           <main className="p-3.5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
             {/* Header Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
@@ -413,7 +413,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
           {/* Floating Dock Menu Container */}
           {mobileNavDropdownOpen && (
-            <div className="fixed bottom-24 right-5 z-50 w-72 max-h-[75vh] overflow-y-auto bg-white/95 backdrop-blur-md rounded-3xl border border-slate-200/90 shadow-2xl p-3.5 space-y-2 animate-scale-in">
+            <div className="fixed bottom-24 right-5 z-50 w-72 max-h-[75vh] overflow-y-auto scrollbar-none bg-white/95 backdrop-blur-md rounded-3xl border border-slate-200/90 shadow-2xl p-3.5 space-y-2 animate-scale-in">
               <div className="px-2.5 py-1 flex items-center justify-between border-b border-slate-100 pb-2">
                 <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400">
                   ADMIN NAVIGATION
@@ -561,7 +561,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </div>
 
           {/* Scrollable Navigation Links + Sub-Items */}
-          <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+          <div className="flex-1 overflow-y-auto scrollbar-none px-2.5 py-3 space-y-4">
             {(isAdmin || isSuperAdmin) && (
               <div>
                 <Link

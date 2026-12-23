@@ -5,6 +5,46 @@
       "destination": "/api/$1"
     },
     {
+      "source": "/about",
+      "destination": "/about/index.html"
+    },
+    {
+      "source": "/events",
+      "destination": "/events/index.html"
+    },
+    {
+      "source": "/projects",
+      "destination": "/projects/index.html"
+    },
+    {
+      "source": "/execom",
+      "destination": "/execom/index.html"
+    },
+    {
+      "source": "/gallery",
+      "destination": "/gallery/index.html"
+    },
+    {
+      "source": "/join",
+      "destination": "/join/index.html"
+    },
+    {
+      "source": "/certificates",
+      "destination": "/certificates/index.html"
+    },
+    {
+      "source": "/duty-leave",
+      "destination": "/duty-leave/index.html"
+    },
+    {
+      "source": "/verify-certificate",
+      "destination": "/verify-certificate/index.html"
+    },
+    {
+      "source": "/verify",
+      "destination": "/verify-certificate/index.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

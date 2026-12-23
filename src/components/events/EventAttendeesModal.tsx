@@ -40,6 +40,7 @@ import { resendRegistrationTicket } from "@/lib/emailService";
 import { generateTicketPdf } from "@/lib/passGenerator";
 import { generateAttendeeCertificate, generateAllCertificatesZip } from "@/lib/certificateGenerator";
 import QRCode from "qrcode";
+import { supabase } from "@/lib/supabase";
 import type { EventItem, EventRegistration } from "@/types";
 
 interface EventAttendeesModalProps {
@@ -79,6 +80,7 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
   const canPublishToPublic = releaseMode === "admin" && isAdmin;
   const submitterName = user?.full_name || user?.email || "ExeCom Coordinator";
   const [registrations, setRegistrations] = useState<EventRegistration[]>([]);
+  const [paymentScreenshotUrls, setPaymentScreenshotUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<"all" | "checked_in" | "pending">("all");
@@ -111,11 +113,42 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
   const loadRegistrations = async () => {
     if (!event) return;
     setLoading(true);
+    setPaymentScreenshotUrls({});
     try {
       const data = await getEventRegistrations(event.id);
       setRegistrations(data);
+      const signedScreenshots = await Promise.all(
+        data.map(async (registration) => {
+          const path = registration.responses?.payment_screenshot_path;
+          if (typeof path !== "string" || !path) return null;
+          if (path.startsWith("data:")) return { id: registration.id, url: path };
+          if (!path.startsWith(`payment-screenshots/${event.id}/`)) {
+            return { id: registration.id, error: "Invalid payment screenshot path." };
+          }
+          const { data: signed, error } = await supabase.storage
+            .from("event-payment-proofs")
+            .createSignedUrl(path, 60 * 60);
+          if (error) {
+            console.error("Could not create payment screenshot link:", error);
+            return { id: registration.id, error: error.message };
+          }
+          return { id: registration.id, url: signed.signedUrl };
+        })
+      );
+      setPaymentScreenshotUrls(
+        Object.fromEntries(
+          signedScreenshots
+            .filter((entry): entry is { id: string; url: string } => Boolean(entry && "url" in entry))
+            .map(({ id, url }) => [id, url])
+        )
+      );
+      if (signedScreenshots.some((entry) => entry && "error" in entry)) {
+        setActionAlert({ type: "error", text: "One or more payment screenshots could not be opened." });
+      }
     } catch (err) {
       console.error("Error loading event registrations:", err);
+      setPaymentScreenshotUrls({});
+      setActionAlert({ type: "error", text: "Could not load registrations for this event." });
     } finally {
       setLoading(false);
     }
@@ -917,6 +950,21 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                       </td>
                       <td className="py-2.5 px-3">
                         <span className="font-bold text-slate-800 block">{reg.full_name}</span>
+                        {reg.responses?.payment_transaction_id && (
+                          <span className="mt-1 block text-[10px] text-slate-500">
+                            Transaction ID: {String(reg.responses.payment_transaction_id)}
+                          </span>
+                        )}
+                        {reg.responses?.payment_screenshot_path && paymentScreenshotUrls[reg.id] && (
+                          <a
+                            href={paymentScreenshotUrls[reg.id]}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-0.5 inline-block text-[10px] font-semibold text-emerald-700 underline"
+                          >
+                            View payment screenshot
+                          </a>
+                        )}
                         {reg.checked_in && reg.checked_in_at && (
                           <span className="text-[10px] text-emerald-600 block">
                             Present at {formatDate(reg.checked_in_at)}

@@ -1,0 +1,42 @@
+{
+  "/": {
+    "title": "FOSS CEPrn | Open-Source Community at College of Engineering Perumon",
+    "description": "FOSS CEPrn is a student-led open-source community at College of Engineering Perumon. Learn, build, and contribute to free and open-source software."
+  },
+  "/about": {
+    "title": "About FOSS CEPrn | Student Open-Source Chapter",
+    "description": "Learn about FOSS CEPrn, the FOSS United Students Chapter at College of Engineering Perumon, and our mission to grow open-source learning and contribution."
+  },
+  "/events": {
+    "title": "Events & Workshops | FOSS CEPrn",
+    "description": "Explore open-source workshops, technical bootcamps, hackathons, and student meetups hosted by FOSS CEPrn at College of Engineering Perumon."
+  },
+  "/projects": {
+    "title": "Student Open-Source Projects | FOSS CEPrn",
+    "description": "Discover software projects built by students at College of Engineering Perumon to solve campus challenges and contribute to the digital commons."
+  },
+  "/execom": {
+    "title": "FOSS CEPrn Community Team | College of Engineering Perumon",
+    "description": "Meet the FOSS CEPrn executive committee and learn how student volunteers lead open-source projects and community initiatives."
+  },
+  "/gallery": {
+    "title": "Community Gallery | FOSS CEPrn",
+    "description": "See photos and highlights from FOSS CEPrn workshops, hackathons, technical sessions, and community meetups."
+  },
+  "/join": {
+    "title": "Join FOSS CEPrn | Student Open-Source Community",
+    "description": "Join the FOSS CEPrn student community at College of Engineering Perumon to learn, collaborate, and contribute to open-source software."
+  },
+  "/certificates": {
+    "title": "Download Event Certificates | FOSS CEPrn",
+    "description": "Find and download participation certificates for published FOSS CEPrn events and workshops."
+  },
+  "/duty-leave": {
+    "title": "Download Duty Leave Forms | FOSS CEPrn",
+    "description": "Prepare duty leave forms for eligible participants of FOSS CEPrn events and workshops."
+  },
+  "/verify-certificate": {
+    "title": "Verify a Certificate | FOSS CEPrn",
+    "description": "Verify the authenticity of a FOSS CEPrn event or workshop certificate."
+  }
+}

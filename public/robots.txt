@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /admin
+Disallow: /login
+Disallow: /execom/login
+Disallow: /execom/dashboard
+Disallow: /faculty
+Sitemap: https://foss.ieprn.co.in/sitemap.xml
