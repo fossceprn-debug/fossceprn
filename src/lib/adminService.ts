@@ -1074,7 +1074,22 @@ export async function updateEventPublicRelease(
 }
 
 export async function deleteEventAdmin(id: string): Promise<void> {
+  const cached = getStoredEvents();
+  const isCached = cached.some((event) => event.id === id);
+
   if (isSupabaseConfigured) {
+    const { data: databaseEvent, error: lookupError } = await supabase
+      .from("events")
+      .select("id")
+      .eq("id", id)
+      .maybeSingle();
+    if (lookupError) {
+      throw new Error(`Could not check the event in Supabase: ${lookupError.message}`);
+    }
+    if (!databaseEvent && !isCached) {
+      throw new Error("The event was not found in Supabase or this browser's local cache.");
+    }
+
     const { error: registrationsError } = await supabase
       .from("event_registrations")
       .delete()
@@ -1083,20 +1098,21 @@ export async function deleteEventAdmin(id: string): Promise<void> {
       throw registrationsError;
     }
 
-    const { data, error } = await supabase
-      .from("events")
-      .delete()
-      .eq("id", id)
-      .select("id");
-    if (error) {
-      throw error;
-    }
-    if (!data?.length) {
-      throw new Error("The event was not deleted from the database.");
+    if (databaseEvent) {
+      const { data, error } = await supabase
+        .from("events")
+        .delete()
+        .eq("id", id)
+        .select("id");
+      if (error) {
+        throw error;
+      }
+      if (!data?.length) {
+        throw new Error("The event was not deleted from the database.");
+      }
     }
   }
 
-  const cached = getStoredEvents();
   saveStoredEvents(cached.filter((e) => e.id !== id));
   const regCached = getStoredEventRegistrations();
   saveStoredEventRegistrations(regCached.filter((r) => r.event_id !== id));

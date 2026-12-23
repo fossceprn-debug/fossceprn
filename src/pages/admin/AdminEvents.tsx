@@ -1496,7 +1496,7 @@ export const AdminEvents: React.FC = () => {
           <div>
             <h3 className="text-base font-bold text-slate-900">Delete Event?</h3>
             <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              This event will be permanently deleted from the database and public site.
+              This event will be removed from Supabase if saved there, along with any browser-only cached copy.
             </p>
           </div>
           {deleteError && (
