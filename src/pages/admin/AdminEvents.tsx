@@ -79,6 +79,7 @@ export const AdminEvents: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [clearRegConfirmEvent, setClearRegConfirmEvent] = useState<EventItem | null>(null);
   const [clearingRegs, setClearingRegs] = useState(false);
   const [attendeesEvent, setAttendeesEvent] = useState<EventItem | null>(null);
@@ -329,12 +330,14 @@ export const AdminEvents: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
+    setDeleteError("");
     try {
       await deleteEventAdmin(id);
       setDeleteConfirmId(null);
       loadData();
     } catch (err) {
       console.error("Error deleting event", err);
+      setDeleteError(err instanceof Error ? err.message : "Failed to delete event.");
     }
   };
 
@@ -1449,7 +1452,13 @@ export const AdminEvents: React.FC = () => {
       </Dialog>
 
       {/* DELETE CONFIRMATION DIALOG */}
-      <Dialog open={Boolean(deleteConfirmId)} onOpenChange={() => setDeleteConfirmId(null)}>
+      <Dialog
+        open={Boolean(deleteConfirmId)}
+        onOpenChange={() => {
+          setDeleteConfirmId(null);
+          setDeleteError("");
+        }}
+      >
         <DialogContent className="max-w-sm p-6 bg-white rounded-2xl text-center space-y-4">
           <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
             <Trash2 className="w-6 h-6" />
@@ -1460,6 +1469,11 @@ export const AdminEvents: React.FC = () => {
               This event will be permanently deleted from the database and public site.
             </p>
           </div>
+          {deleteError && (
+            <p className="text-xs text-rose-700" role="alert">
+              Failed to delete event: {deleteError}
+            </p>
+          )}
           <div className="flex items-center justify-center gap-2 pt-2">
             <Button
               variant="outline"

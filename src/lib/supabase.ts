@@ -55,141 +55,64 @@ export function extractEventWhatsAppLink(evt: any): string {
 }
 
 export async function getPublishedEvents(): Promise<EventItem[]> {
-  let list: EventItem[] = [];
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from("events")
-        .select("*")
-        .eq("publication_status", "published")
-        .order("start_date", { ascending: true });
-
-      if (!error && data) {
-        list = (data as any[]).map((e) => ({
-          ...e,
-          whatsapp_group_link: extractEventWhatsAppLink(e),
-        })) as EventItem[];
-      } else {
-        console.warn("[Supabase] Error fetching events:", error?.message);
-      }
-    } catch (err) {
-      console.warn("[Supabase] Unexpected error fetching events:", err);
-    }
+  if (!isSupabaseConfigured) {
+    return [];
   }
 
-  // Also include locally cached published events
   try {
-    const raw = localStorage.getItem("foss_events_cache_v2");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const published = parsed.filter((e) => e.publication_status === "published");
-        const existingIds = new Set(list.map((e) => e.id));
-        for (const pe of published) {
-          if (!existingIds.has(pe.id)) {
-            list.push({
-              ...pe,
-              whatsapp_group_link: extractEventWhatsAppLink(pe),
-            });
-          }
-        }
-      }
+    const { data, error } = await supabase
+      .from("events")
+      .select("*")
+      .eq("publication_status", "published")
+      .order("start_date", { ascending: true });
+
+    if (error) {
+      console.warn("[Supabase] Error fetching events:", error.message);
+      return [];
     }
-  } catch {}
-
-  // Fallback defaults if table is empty or offline
-  if (list.length === 0) {
-    list = [
-      {
-        id: "e1000000-0000-0000-0000-000000000001",
-        title: "Linux & Git Mastery Workshop",
-        slug: "linux-git-mastery-workshop",
-        description: "Hands-on masterclass covering terminal mastery, shell scripting, Git branching strategies, and upstream contributions.",
-        cover_image: "https://images.unsplash.com/photo-1629654297299-c8506221ca97?auto=format&fit=crop&w=1200&q=80",
-        venue: "ASAP Lab / CSE Seminar Hall",
-        start_date: new Date(Date.now() + 86400000 * 2).toISOString(),
-        end_date: new Date(Date.now() + 86400000 * 2 + 7200000).toISOString(),
-        registration_status: "open",
-        publication_status: "published",
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: "e1000000-0000-0000-0000-000000000002",
-        title: "FOSS Hackathon 2026 - Perumon",
-        slug: "foss-hackathon-2026",
-        description: "24-hour campus hackathon building real-world open-source tooling, libraries, and web apps for social good.",
-        cover_image: "https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1200&q=80",
-        venue: "Central Computing Facility & ASAP Lab",
-        start_date: new Date(Date.now() + 86400000 * 9).toISOString(),
-        end_date: new Date(Date.now() + 86400000 * 10).toISOString(),
-        registration_status: "open",
-        publication_status: "published",
-        created_at: new Date().toISOString(),
-      },
-    ];
+    return ((data as any[]) || []).map((event) => ({
+      ...event,
+      whatsapp_group_link: extractEventWhatsAppLink(event),
+    })) as EventItem[];
+  } catch (err) {
+    console.warn("[Supabase] Unexpected error fetching events:", err);
+    return [];
   }
-
-  return list;
 }
 
 export async function getEventBySlugOrId(slugOrId: string): Promise<EventItem | null> {
-  if (!slugOrId) {
+  if (!slugOrId || !isSupabaseConfigured) {
     return null;
   }
-  if (isSupabaseConfigured) {
-    try {
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slugOrId);
-      let query = supabase.from("events").select("*");
-      if (isUuid) {
-        query = query.or(`id.eq.${slugOrId},slug.eq.${slugOrId}`);
-      } else {
-        query = query.eq("slug", slugOrId);
-      }
-      const { data, error } = await query.maybeSingle();
 
-      if (!error && data) {
-        const item = data as any;
-        item.whatsapp_group_link = extractEventWhatsAppLink(item);
-        return item as EventItem;
-      }
-    } catch (err) {
-      console.warn("[Supabase] Unexpected error fetching event:", err);
-    }
-  }
-
-  // Check cached events
   try {
-    const raw = localStorage.getItem("foss_events_cache_v2");
-    if (raw) {
-      const parsed: EventItem[] = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const found = parsed.find((e) => e.id === slugOrId || e.slug === slugOrId);
-        if (found) {
-          found.whatsapp_group_link = extractEventWhatsAppLink(found);
-          return found;
-        }
-      }
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slugOrId);
+    let query = supabase
+      .from("events")
+      .select("*")
+      .eq("publication_status", "published");
+    if (isUuid) {
+      query = query.or(`id.eq.${slugOrId},slug.eq.${slugOrId}`);
+    } else {
+      query = query.eq("slug", slugOrId);
     }
-  } catch {}
+    const { data, error } = await query.maybeSingle();
 
-  // Check fallback seed
-  if (slugOrId === "linux-git-mastery-workshop" || slugOrId === "e1000000-0000-0000-0000-000000000001") {
-    return {
-      id: "e1000000-0000-0000-0000-000000000001",
-      title: "Linux & Git Mastery Workshop",
-      slug: "linux-git-mastery-workshop",
-      description: "Hands-on masterclass covering terminal mastery, shell scripting, Git branching strategies, and upstream contributions.",
-      cover_image: "https://images.unsplash.com/photo-1629654297299-c8506221ca97?auto=format&fit=crop&w=1200&q=80",
-      venue: "ASAP Lab / CSE Seminar Hall",
-      start_date: new Date(Date.now() + 86400000 * 2).toISOString(),
-      end_date: new Date(Date.now() + 86400000 * 2 + 7200000).toISOString(),
-      registration_status: "open",
-      publication_status: "published",
-      created_at: new Date().toISOString(),
-    };
+    if (error) {
+      console.warn("[Supabase] Error fetching event:", error.message);
+      return null;
+    }
+    if (!data) {
+      return null;
+    }
+
+    const item = data as any;
+    item.whatsapp_group_link = extractEventWhatsAppLink(item);
+    return item as EventItem;
+  } catch (err) {
+    console.warn("[Supabase] Unexpected error fetching event:", err);
+    return null;
   }
-
-  return null;
 }
 
 export async function getPublishedProjects(): Promise<ProjectItem[]> {

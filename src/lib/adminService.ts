@@ -660,49 +660,31 @@ export async function reorderExecomMembers(
 // 5. EVENT MANAGEMENT (Dual-layer Supabase + Cache Fallback)
 // ----------------------------------------------------------------------------
 const EVENTS_STORAGE_KEY = "foss_events_cache_v2";
-
-const INITIAL_FALLBACK_EVENTS: EventItem[] = [
-  {
-    id: "e1000000-0000-0000-0000-000000000001",
-    title: "Linux & Git Mastery Workshop",
-    slug: "linux-git-mastery-workshop",
-    description: "Hands-on masterclass covering terminal mastery, shell scripting, Git branching strategies, and upstream contributions.",
-    cover_image: "https://images.unsplash.com/photo-1629654297299-c8506221ca97?auto=format&fit=crop&w=1200&q=80",
-    venue: "ASAP Lab / CSE Seminar Hall",
-    start_date: new Date(Date.now() + 86400000 * 2).toISOString(),
-    end_date: new Date(Date.now() + 86400000 * 2 + 7200000).toISOString(),
-    registration_status: "open",
-    publication_status: "published",
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "e1000000-0000-0000-0000-000000000002",
-    title: "FOSS Hackathon 2026 - Perumon",
-    slug: "foss-hackathon-2026",
-    description: "24-hour campus hackathon building real-world open-source tooling, libraries, and web apps for social good.",
-    cover_image: "https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=1200&q=80",
-    venue: "Central Computing Facility & ASAP Lab",
-    start_date: new Date(Date.now() + 86400000 * 9).toISOString(),
-    end_date: new Date(Date.now() + 86400000 * 10).toISOString(),
-    registration_status: "open",
-    publication_status: "published",
-    created_at: new Date().toISOString(),
-  },
-];
+const LEGACY_DEFAULT_EVENT_IDS = new Set([
+  "e1000000-0000-0000-0000-000000000001",
+  "e1000000-0000-0000-0000-000000000002",
+]);
 
 export function getStoredEvents(): EventItem[] {
   try {
     const raw = localStorage.getItem(EVENTS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+      if (Array.isArray(parsed)) {
+        const events = parsed.filter(
+          (event): event is EventItem =>
+            event && typeof event.id === "string" && !LEGACY_DEFAULT_EVENT_IDS.has(event.id)
+        );
+        if (events.length !== parsed.length) {
+          saveStoredEvents(events);
+        }
+        return events;
       }
     }
   } catch (e) {
     console.warn("Could not read local events cache", e);
   }
-  return INITIAL_FALLBACK_EVENTS;
+  return [];
 }
 
 export function saveStoredEvents(events: EventItem[]): void {
@@ -1003,15 +985,24 @@ export async function updateEventPublicRelease(
 
 export async function deleteEventAdmin(id: string): Promise<void> {
   if (isSupabaseConfigured) {
-    try {
-      // Also delete attendee registrations to prevent orphan rows and free up storage
-      await supabase.from("event_registrations").delete().eq("event_id", id);
-      const { error } = await supabase.from("events").delete().eq("id", id);
-      if (error) {
-        console.warn("Supabase event delete failed, deleting from local cache:", error?.message);
-      }
-    } catch (err) {
-      console.warn("Supabase event delete exception, deleting from local cache:", err);
+    const { error: registrationsError } = await supabase
+      .from("event_registrations")
+      .delete()
+      .eq("event_id", id);
+    if (registrationsError) {
+      throw registrationsError;
+    }
+
+    const { data, error } = await supabase
+      .from("events")
+      .delete()
+      .eq("id", id)
+      .select("id");
+    if (error) {
+      throw error;
+    }
+    if (!data?.length) {
+      throw new Error("The event was not deleted from the database.");
     }
   }
 
