@@ -210,8 +210,27 @@ export const EventDetails: React.FC = () => {
                     </div>
                     <div className="flex items-center justify-between">
                       <span>Fee</span>
-                      <span className="font-semibold text-foss-green">100% Free (FOSS)</span>
+                      <span className={`font-semibold ${event.payment_enabled ? "text-amber-700" : "text-foss-green"}`}>
+                        {event.payment_enabled ? `₹${event.registration_fee}` : "100% Free (FOSS)"}
+                      </span>
                     </div>
+                    {event.payment_enabled && event.payment_qr_url && (
+                      <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-center">
+                        <p className="text-[11px] font-bold text-slate-700">
+                          Scan to pay the registration fee
+                        </p>
+                        <img
+                          src={event.payment_qr_url}
+                          alt={`Payment QR code for ${event.title}`}
+                          className="mx-auto h-56 w-56 max-w-full rounded-xl border bg-white object-contain p-2"
+                        />
+                        {event.payment_upi_id && (
+                          <p className="text-[11px] text-slate-600">
+                            UPI: <strong>{event.payment_upi_id}</strong>
+                          </p>
+                        )}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between">
                       <span>Venue</span>
                       <span className="font-semibold text-foss-black truncate max-w-[150px]">

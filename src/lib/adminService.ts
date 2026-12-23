@@ -2044,8 +2044,8 @@ export async function uploadStorageFile(
 }
 
 export async function uploadPaymentScreenshot(file: File, eventId: string): Promise<string> {
-  if (file.size > 150 * 1024 || file.type !== "image/jpeg") {
-    throw new Error("Payment screenshot must be a compressed JPEG no larger than 150 KB.");
+  if (file.size > 10 * 1024 || file.type !== "image/jpeg") {
+    throw new Error("Payment screenshot must be a compressed JPEG no larger than 10 KB.");
   }
 
   if (isSupabaseConfigured) {

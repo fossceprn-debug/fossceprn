@@ -9,12 +9,12 @@ VALUES (
   'event-payment-proofs',
   'event-payment-proofs',
   FALSE,
-  153600,
+  10240,
   ARRAY['image/jpeg']::text[]
 )
 ON CONFLICT (id) DO UPDATE
 SET public = FALSE,
-    file_size_limit = 153600,
+    file_size_limit = 10240,
     allowed_mime_types = ARRAY['image/jpeg']::text[];
 
 -- Keep the existing broad storage policies for all other buckets, but exclude payment proofs.

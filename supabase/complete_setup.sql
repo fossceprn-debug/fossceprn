@@ -316,12 +316,12 @@ VALUES (
   'event-payment-proofs',
   'event-payment-proofs',
   false,
-  153600,
+  10240,
   ARRAY['image/jpeg']::text[]
 )
 ON CONFLICT (id) DO UPDATE
 SET public = false,
-    file_size_limit = 153600,
+    file_size_limit = 10240,
     allowed_mime_types = ARRAY['image/jpeg']::text[];
 
 DO $$

@@ -5,6 +5,7 @@ interface ImageCompressionOptions {
   targetKb: number;
   maxWidth: number;
   maxHeight: number;
+  minScale?: number;
 }
 
 function canvasToJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
@@ -25,7 +26,7 @@ function canvasToJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob>
 
 export async function compressImageFile(
   file: File,
-  { targetKb, maxWidth, maxHeight }: ImageCompressionOptions
+  { targetKb, maxWidth, maxHeight, minScale = 0.1 }: ImageCompressionOptions
 ): Promise<File> {
   if (!file.type.startsWith("image/")) {
     throw new Error("Choose an image file.");
@@ -44,7 +45,7 @@ export async function compressImageFile(
     let scale = Math.min(1, maxWidth / image.naturalWidth, maxHeight / image.naturalHeight);
     const canvas = document.createElement("canvas");
 
-    while (scale >= 0.1) {
+    while (scale >= minScale) {
       canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
       const context = canvas.getContext("2d");

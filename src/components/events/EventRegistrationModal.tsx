@@ -143,9 +143,10 @@ export const EventRegistrationModal: React.FC<
     setCompressingScreenshot(true);
     try {
       const compressed = await compressImageFile(file, {
-        targetKb: 150,
+        targetKb: 10,
         maxWidth: 1400,
         maxHeight: 1400,
+        minScale: 0.01,
       });
       setPaymentScreenshot(compressed);
       setPaymentScreenshotPreview(URL.createObjectURL(compressed));
@@ -687,7 +688,7 @@ export const EventRegistrationModal: React.FC<
                       <img
                         src={event.payment_qr_url}
                         alt="Event payment QR code"
-                        className="h-36 w-36 rounded-lg border bg-white object-contain p-2"
+                        className="mx-auto h-56 w-56 max-w-full rounded-xl border bg-white object-contain p-2"
                       />
                     )}
                     <div>
