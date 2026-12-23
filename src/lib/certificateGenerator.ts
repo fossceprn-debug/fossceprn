@@ -17,6 +17,7 @@
 // ============================================================================
 
 import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
 import QRCode from "qrcode";
 import JSZip from "jszip";
 import type { EventItem, EventRegistration } from "@/types";
@@ -3245,6 +3246,249 @@ async function generateCertificatePng(params: {
   await drawCanvasSignatures(ctx, preparedSignatures, theme);
 
   return canvas.toDataURL("image/png");
+}
+
+const CUSTOM_CERTIFICATE_WIDTH = 1122;
+const CUSTOM_CERTIFICATE_HEIGHT = 794;
+
+function escapeCertificateHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character];
+  });
+}
+
+function sanitizeCertificateCss(css: string): string {
+  return css
+    .replace(/@import\b[^;]*(?:;|$)/gi, "")
+    .replace(
+      /url\(\s*(?!["']?data:image\/(?:png|jpe?g|gif|webp);base64,)[^)]*\)/gi,
+      "none"
+    )
+    .replace(/(?:behavior|-moz-binding)\s*:[^;]+;?/gi, "");
+}
+
+function prepareCustomCertificateHtml(rawHtml: string): string {
+  if (!rawHtml.trim()) {
+    throw new Error("Custom certificate HTML template is empty.");
+  }
+  if (rawHtml.length > 2_000_000) {
+    throw new Error("Custom certificate HTML template exceeds the 2 MB limit.");
+  }
+
+  const parsed = new DOMParser().parseFromString(rawHtml, "text/html");
+  parsed
+    .querySelectorAll(
+      "script, iframe, object, embed, base, link, meta[http-equiv], audio, video, source, track"
+    )
+    .forEach((element) => element.remove());
+
+  const safeDataImage =
+    /^data:image\/(?:png|jpe?g|gif|webp);base64,/i;
+  parsed.querySelectorAll("*").forEach((element) => {
+    Array.from(element.attributes).forEach((attribute) => {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim();
+
+      if (
+        name.startsWith("on") ||
+        name === "srcdoc" ||
+        name === "srcset" ||
+        name === "action" ||
+        name === "formaction" ||
+        name === "autofocus"
+      ) {
+        element.removeAttribute(attribute.name);
+      } else if (name === "style") {
+        element.setAttribute(attribute.name, sanitizeCertificateCss(value));
+      } else if (name === "src" || name === "poster" || name === "xlink:href") {
+        if (!safeDataImage.test(value) && !value.startsWith("#")) {
+          element.removeAttribute(attribute.name);
+        }
+      } else if (name === "href") {
+        const isAnchor = element.tagName.toLowerCase() === "a";
+        const isSafeImage = safeDataImage.test(value);
+        if (
+          !isSafeImage &&
+          !value.startsWith("#") &&
+          !(isAnchor && /^https?:\/\//i.test(value))
+        ) {
+          element.removeAttribute(attribute.name);
+        }
+      }
+    });
+  });
+
+  parsed.querySelectorAll("style").forEach((style) => {
+    style.textContent = sanitizeCertificateCss(style.textContent || "");
+  });
+
+  const renderStyles = parsed.createElement("style");
+  renderStyles.textContent = `
+    html, body {
+      width: ${CUSTOM_CERTIFICATE_WIDTH}px !important;
+      height: ${CUSTOM_CERTIFICATE_HEIGHT}px !important;
+      min-width: ${CUSTOM_CERTIFICATE_WIDTH}px !important;
+      min-height: ${CUSTOM_CERTIFICATE_HEIGHT}px !important;
+      max-width: ${CUSTOM_CERTIFICATE_WIDTH}px !important;
+      max-height: ${CUSTOM_CERTIFICATE_HEIGHT}px !important;
+      margin: 0 !important;
+      overflow: hidden !important;
+    }
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+      caret-color: transparent !important;
+    }
+  `;
+  parsed.head.appendChild(renderStyles);
+
+  return `<!doctype html>${parsed.documentElement.outerHTML}`;
+}
+
+async function renderCustomHtmlCertificate(params: {
+  rawHtml: string;
+  attendeeName: string;
+  eventTitle: string;
+  formattedDate: string;
+  certId: string;
+  qrDataUrl: string;
+  verifyUrl: string;
+  preparedSignatures: string[];
+  crestLogoSrc: string;
+  fossLogoSrc: string;
+  theme: ResolvedCertTheme;
+}): Promise<{ pngDataUrl: string }> {
+  const {
+    rawHtml,
+    attendeeName,
+    eventTitle,
+    formattedDate,
+    certId,
+    qrDataUrl,
+    verifyUrl,
+    preparedSignatures,
+    crestLogoSrc,
+    fossLogoSrc,
+    theme,
+  } = params;
+
+  const placeholders: Record<string, string> = {
+    PAPER_BG_COLOR: theme.paperBgColor,
+    PRIMARY_COLOR: theme.primaryColor,
+    DARK_COLOR: theme.darkColor,
+    ACCENT_COLOR: theme.accentColor,
+    BORDER_COLOR: theme.borderColor,
+    COLLEGE_LOGO: escapeCertificateHtml(crestLogoSrc),
+    FOSS_LOGO: escapeCertificateHtml(fossLogoSrc),
+    SIG_1: escapeCertificateHtml(preparedSignatures[0] || ""),
+    SIG_2: escapeCertificateHtml(preparedSignatures[1] || ""),
+    SIG_3: escapeCertificateHtml(preparedSignatures[2] || ""),
+    SIG_4: escapeCertificateHtml(preparedSignatures[3] || ""),
+    QR_CODE: escapeCertificateHtml(qrDataUrl),
+    CERTIFICATE_TITLE: escapeCertificateHtml(theme.titleText),
+    SUBTITLE: escapeCertificateHtml(theme.subtitleText),
+    ATTENDEE_NAME: escapeCertificateHtml(attendeeName),
+    RECOGNITION_TEXT: escapeCertificateHtml(theme.recognitionText),
+    EVENT_TITLE: escapeCertificateHtml(eventTitle),
+    EVENT_DATE: escapeCertificateHtml(formattedDate),
+    CERT_ID: escapeCertificateHtml(certId),
+    VERIFY_URL: escapeCertificateHtml(verifyUrl),
+  };
+
+  let html = rawHtml;
+  Object.entries(placeholders).forEach(([name, value]) => {
+    html = html.split(`{{${name}}}`).join(value);
+  });
+
+  const iframe = document.createElement("iframe");
+  iframe.title = "Custom certificate rendering surface";
+  iframe.setAttribute("sandbox", "allow-same-origin");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.cssText =
+    `position:fixed;left:-${CUSTOM_CERTIFICATE_WIDTH + 1}px;top:0;` +
+    `width:${CUSTOM_CERTIFICATE_WIDTH}px;height:${CUSTOM_CERTIFICATE_HEIGHT}px;border:0;`;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      iframe.addEventListener("load", () => resolve(), { once: true });
+      iframe.addEventListener(
+        "error",
+        () => reject(new Error("Unable to load the custom certificate template.")),
+        { once: true }
+      );
+      iframe.srcdoc = prepareCustomCertificateHtml(html);
+      document.body.appendChild(iframe);
+    });
+
+    const frameDocument = iframe.contentDocument;
+    if (!frameDocument?.body) {
+      throw new Error("Unable to access the custom certificate rendering document.");
+    }
+
+    if (frameDocument.fonts) {
+      await frameDocument.fonts.ready;
+    }
+
+    await Promise.all(
+      Array.from(frameDocument.images)
+        .filter((image) => image.hasAttribute("src"))
+        .map(
+          (image) =>
+            new Promise<void>((resolve, reject) => {
+              const validateImage = () => {
+                if (image.naturalWidth > 0) {
+                  resolve();
+                } else {
+                  reject(
+                    new Error(
+                      `Unable to load custom certificate image${image.alt ? `: ${image.alt}` : "."}`
+                    )
+                  );
+                }
+              };
+
+              if (image.complete) {
+                validateImage();
+              } else {
+                image.addEventListener("load", validateImage, { once: true });
+                image.addEventListener(
+                  "error",
+                  () =>
+                    reject(
+                      new Error(
+                        `Unable to load custom certificate image${image.alt ? `: ${image.alt}` : "."}`
+                      )
+                    ),
+                  { once: true }
+                );
+              }
+            })
+        )
+    );
+
+    const canvas = await html2canvas(frameDocument.body, {
+      backgroundColor: theme.paperBgColor,
+      allowTaint: false,
+      useCORS: false,
+      logging: false,
+      scale: 2,
+      width: CUSTOM_CERTIFICATE_WIDTH,
+      height: CUSTOM_CERTIFICATE_HEIGHT,
+      windowWidth: CUSTOM_CERTIFICATE_WIDTH,
+      windowHeight: CUSTOM_CERTIFICATE_HEIGHT,
+    });
+
+    return { pngDataUrl: canvas.toDataURL("image/png") };
+  } finally {
+    iframe.remove();
+  }
 }
 
 // ============================================================================
