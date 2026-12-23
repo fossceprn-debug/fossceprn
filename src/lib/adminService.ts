@@ -940,22 +940,21 @@ export async function createEventAdmin(event: Partial<EventItem>): Promise<Event
   let savedEvent = newEvent;
 
   if (isSupabaseConfigured) {
-    try {
-      const insertPayload = sanitizeEventPayload(newEvent);
-      const { data, error } = await supabase
-        .from("events")
-        .insert([insertPayload])
-        .select()
-        .single();
+    const insertPayload = sanitizeEventPayload(newEvent);
+    const { data, error } = await supabase
+      .from("events")
+      .insert([insertPayload])
+      .select()
+      .single();
 
-      if (!error && data) {
-        savedEvent = data as EventItem;
-      } else {
-        console.warn("Supabase event insert failed, saving to local cache:", error?.message);
-      }
-    } catch (err) {
-      console.warn("Supabase event insert exception, saving to local cache:", err);
+    if (error) {
+      throw new Error(`Event was not saved to Supabase: ${error.message}`);
     }
+    if (!data) {
+      throw new Error("Supabase did not return the newly saved event. Please try again.");
+    }
+
+    savedEvent = data as EventItem;
   }
 
   // Update local cache
@@ -992,29 +991,50 @@ export async function updateEventAdmin(id: string, updates: Partial<EventItem>):
     }
   }
 
-  let updatedEvent: EventItem | null = null;
+  let updatedEvent: EventItem;
 
   if (isSupabaseConfigured) {
-    try {
-      const sanitizedUpdates = sanitizeEventPayload(mergedUpdates);
-      const { data, error } = await supabase
+    const sanitizedUpdates = sanitizeEventPayload(mergedUpdates);
+    const { data, error } = await supabase
+      .from("events")
+      .update(sanitizedUpdates)
+      .eq("id", id)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Event was not updated in Supabase: ${error.message}`);
+    }
+
+    if (data) {
+      updatedEvent = data as EventItem;
+    } else if (existing) {
+      const { data: restoredEvent, error: restoreError } = await supabase
         .from("events")
-        .update(sanitizedUpdates)
-        .eq("id", id)
+        .insert([
+          {
+            id,
+            ...sanitizeEventPayload({ ...existing, ...mergedUpdates }),
+          },
+        ])
         .select()
         .single();
 
-      if (!error && data) {
-        updatedEvent = data as EventItem;
-      } else {
-        console.warn("Supabase event update failed, updating local cache:", error?.message);
+      if (restoreError) {
+        throw new Error(
+          `This event was only saved in this browser. It could not be restored to Supabase: ${restoreError.message}`
+        );
       }
-    } catch (err) {
-      console.warn("Supabase event update exception, updating local cache:", err);
+      if (!restoredEvent) {
+        throw new Error("Supabase did not return the restored event. Please try again.");
+      }
+      updatedEvent = restoredEvent as EventItem;
+    } else {
+      throw new Error(
+        "This event was not found in Supabase. Refresh the event list and try again."
+      );
     }
-  }
-
-  if (!updatedEvent) {
+  } else {
     updatedEvent = {
       ...(existing || ({} as EventItem)),
       ...mergedUpdates,
@@ -1023,13 +1043,13 @@ export async function updateEventAdmin(id: string, updates: Partial<EventItem>):
   }
 
   const updatedList = cached.map((e) => (e.id === id ? updatedEvent! : e));
-  if (!existing && updatedEvent) {
+  if (!existing) {
     updatedList.unshift(updatedEvent);
   }
   saveStoredEvents(updatedList);
 
-  logActivity("Updated Event", "event", id, { title: updatedEvent?.title }).catch(() => {});
-  return updatedEvent!;
+  logActivity("Updated Event", "event", id, { title: updatedEvent.title }).catch(() => {});
+  return updatedEvent;
 }
 
 /**
